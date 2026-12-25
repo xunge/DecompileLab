@@ -1,5 +1,6 @@
 """Single-rank ColossalAI SFT. CPU mode is one diagnostic update only."""
 import argparse
+from array import array
 import json
 import math
 import os
@@ -46,6 +47,23 @@ def encode(tok, pair, variant, limit):
                 weights=[0.]*len(prefix)+weights)
 
 
+def matched(tok, pair, variant, limit):
+    # Compare the intersection of both lengths in every arm.
+    row = encode(tok, pair, variant, limit)
+    alternate = 'base' if variant in ('alias', 'both') else 'alias'
+    if row and encode(tok, pair, alternate, limit):
+        # Keep only one copy of token IDs in host RAM.
+        first = next(i for i, y in enumerate(row['labels']) if y != -100)
+        return (array('I', row['input_ids']), array('f', row['weights'][first:]))
+
+
+def expand(row):
+    ids, weights = row
+    n = len(ids)-len(weights)
+    return dict(input_ids=ids.tolist(), labels=[-100]*n+ids[n:].tolist(),
+                weights=[0.]*n+weights.tolist())
+
+
 def objective(logits, labels, weights):
     active = labels[:, 1:] != -100
     losses = F.cross_entropy(logits[:, :-1][active].float(), labels[:, 1:][active], reduction='none')
@@ -88,7 +106,7 @@ def main():
     rows = []
     with a.pairs.open() as f:
         for line in f:
-            item = encode(tok, json.loads(line), a.variant, a.limit)
+            item = matched(tok, json.loads(line), a.variant, a.limit)
             if item:
                 rows.append(item)
                 if smoke:
@@ -97,7 +115,7 @@ def main():
         raise ValueError('no usable rows')
     rng = random.Random(42)
     rng.shuffle(rows)
-    rows.sort(key=lambda x: len(x['input_ids']))
+    rows.sort(key=lambda x: len(x[0]))
     batches = [rows[i:i+a.batch] for i in range(0,len(rows),a.batch)]
     rng.shuffle(batches)
     steps = math.ceil(len(batches)/a.accum)
@@ -113,7 +131,7 @@ def main():
     if not smoke:
         model, optimizer, *_ = booster.boost(model=model, optimizer=optimizer)
     for step, start in enumerate(range(0,len(batches),a.accum), 1):
-        group = batches[start:start+a.accum]
+        group = [[expand(x) for x in batch] for batch in batches[start:start+a.accum]]
         mass = sum(sum(x['weights']) for batch in group for x in batch)
         warm = max(1,round(.03*steps))
         factor = step/warm if step <= warm else .55+.45*math.cos(math.pi*(step-warm)/(steps-warm))
