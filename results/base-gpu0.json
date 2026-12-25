@@ -1,0 +1,141 @@
+{
+  "runs": {
+    "torch": [
+      {
+        "engine": "torch",
+        "seed": 42,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.712375283241272,
+        "seconds": 64.91016560606658,
+        "tokens": 1404311,
+        "targets": 280177,
+        "examples": 2048,
+        "tps": 21634.685212831308,
+        "peak_gib": 66.60386848449707,
+        "mean_loss": 0.6983437263406813,
+        "after": 0.5470494627952576
+      },
+      {
+        "engine": "torch",
+        "seed": 43,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.7585609555244446,
+        "seconds": 65.03154125018045,
+        "tokens": 1391864,
+        "targets": 282492,
+        "examples": 2048,
+        "tps": 21402.906547230847,
+        "peak_gib": 66.46678829193115,
+        "mean_loss": 0.694922205992043,
+        "after": 0.5817301273345947
+      }
+    ],
+    "colossal": [
+      {
+        "engine": "colossal",
+        "seed": 42,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.7121030688285828,
+        "seconds": 60.85010745516047,
+        "tokens": 1404311,
+        "targets": 280177,
+        "examples": 2048,
+        "tps": 23078.200823799954,
+        "peak_gib": 64.18989849090576,
+        "mean_loss": 0.6984882159158587,
+        "after": 0.5468901991844177
+      },
+      {
+        "engine": "colossal",
+        "seed": 43,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.7581974267959595,
+        "seconds": 59.94911213917658,
+        "tokens": 1391864,
+        "targets": 282492,
+        "examples": 2048,
+        "tps": 23217.424751323728,
+        "peak_gib": 64.19334411621094,
+        "mean_loss": 0.6948857409879565,
+        "after": 0.5816940069198608
+      }
+    ],
+    "master": [
+      {
+        "engine": "master",
+        "seed": 42,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.7121030688285828,
+        "seconds": 57.61692604701966,
+        "tokens": 1404311,
+        "targets": 280177,
+        "examples": 2048,
+        "tps": 24373.2371083799,
+        "peak_gib": 56.58279895782471,
+        "mean_loss": 0.6984972907230258,
+        "after": 0.5469241738319397
+      },
+      {
+        "engine": "master",
+        "seed": 43,
+        "micro": 8,
+        "steps": 72,
+        "warmup": 8,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "before": 0.7581974267959595,
+        "seconds": 57.0448954841122,
+        "tokens": 1391864,
+        "targets": 282492,
+        "examples": 2048,
+        "tps": 24399.4486831456,
+        "peak_gib": 56.64597988128662,
+        "mean_loss": 0.6950238640420139,
+        "after": 0.5816915035247803
+      }
+    ]
+  },
+  "aggregate": {
+    "torch": {
+      "tokens_per_second": 21518.68763039549,
+      "max_gib": 66.60386848449707,
+      "mean_before": 0.7354681193828583,
+      "mean_after": 0.5643897950649261,
+      "estimated_epoch_minutes": 110.34949826490377
+    },
+    "colossal": {
+      "tokens_per_second": 23147.293578468467,
+      "max_gib": 64.19334411621094,
+      "mean_before": 0.7351502478122711,
+      "mean_after": 0.5642921030521393,
+      "estimated_epoch_minutes": 102.58548695049845
+    },
+    "master": {
+      "tokens_per_second": 24386.277512962846,
+      "max_gib": 56.64597988128662,
+      "mean_before": 0.7351502478122711,
+      "mean_after": 0.56430783867836,
+      "estimated_epoch_minutes": 97.37346678151661
+    }
+  }
+}

@@ -1,5 +1,19 @@
 # ExeBench 汇编到 C 的单卡实验
 
+## GPU 0 上的 base 短测结果
+
+推荐 `master`，即常驻 BF16 工作权重、FP32 主权重的原生 PyTorch。两轮合计比 ColossalAI ZeRO-2 快 5.35%，峰值分配显存少 7.55 GiB。常规 AMP 在这项测试中最慢。结论仅适用于下述单卡配置。
+
+| 实现 | 种子 42 token/s | 种子 43 token/s | 合并 token/s | 峰值 GiB | 验证交叉熵均值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PyTorch AMP | 21,635 | 21,403 | 21,519 | 66.60 | 0.564390 |
+| ColossalAI ZeRO-2 | 23,078 | 23,217 | 23,147 | 64.19 | 0.564292 |
+| PyTorch master | 24,373 | 24,399 | 24,386 | 56.65 | 0.564308 |
+
+设备为 RTX PRO 6000 Blackwell，逻辑编号 0，物理 UUID 为 GPU-c2c40390-c445-a3fd-5b65-1067cfe4e3bc。六次任务串行，顺序为 torch42、colossal42、colossal43、torch43、master42、master43。每次从原始权重启动，按完整一轮的学习率计划训练前 72 步。前 8 步预热，后 64 步同步计时。每步 32 个样本，每个微批最多 8 个样本、16,384 个含填充 token。合并吞吐用两轮非填充 token 总数 2,796,175 除以总计时，包含数据整理、前向、反向和参数更新。显存为计时区间 PyTorch 峰值分配量。两轮各自保留接下来的 256 条样本计算目标 token 交叉熵，再对两轮取均值。该指标只反映短期训练，无法区分 HumanEval 表现。短测未执行完整一轮或保存权重。
+
+[实测汇总](results/base-gpu0.json) · [逐步损失](results/base-steps.csv)
+
 ## 只验证 base 的单卡入口
 
 当前工程在 `.venv` 中使用 Python 3.12、PyTorch 2.8.0+cu128、ColossalAI 0.6.0、Transformers 5.17.0。工作目录为仓库根目录。当前机器已经安装环境、检出上游并做好缓存。复现时先激活环境。
