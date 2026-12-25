@@ -106,13 +106,18 @@ def main():
         booster = Booster(plugin=LowLevelZeroPlugin(stage=2, precision='bf16', max_norm=1.0))
         collate = DataCollatorForSupervisedDataset(tok, max_length=a.limit, padding='longest')
     rows = []
-    with a.pairs.open() as f:
-        for line in f:
-            item = matched(tok, json.loads(line), a.variant, a.limit)
-            if item:
-                rows.append(item)
-                if smoke:
-                    break
+    if (not smoke and a.pairs == Path('runs/pairs.jsonl') and a.model == MODEL
+            and a.limit == 4096 and Path('runs/tokens.json').exists()):
+        from cache import load
+        rows = list(load(a.variant))
+    else:
+        with a.pairs.open() as f:
+            for line in f:
+                item = matched(tok, json.loads(line), a.variant, a.limit)
+                if item:
+                    rows.append(item)
+                    if smoke:
+                        break
     if not rows:
         raise ValueError('no usable rows')
     rng = random.Random(42)
