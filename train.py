@@ -1,6 +1,7 @@
 """Single-rank ColossalAI SFT. CPU mode is one diagnostic update only."""
 import argparse
 from array import array
+import inspect
 import json
 import math
 import os
@@ -100,7 +101,8 @@ def main():
         import colossalai
         from colossalai.booster import Booster
         from colossalai.booster.plugin import LowLevelZeroPlugin
-        colossalai.launch_from_torch(config={})
+        launch = colossalai.launch_from_torch
+        launch(**({'config': {}} if 'config' in inspect.signature(launch).parameters else {}))
         booster = Booster(plugin=LowLevelZeroPlugin(stage=2, precision='bf16', max_norm=1.0))
         collate = DataCollatorForSupervisedDataset(tok, max_length=a.limit, padding='longest')
     rows = []
