@@ -36,8 +36,8 @@ if __name__=='__main__':
     uuid=wait_idle(os.environ.get('BASE_GPU','0'))
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,OMP_NUM_THREADS='8',
              TOKENIZERS_PARALLELISM='false',HF_HUB_OFFLINE='1')
-    command=[sys.executable]
+    command=[sys.executable,'-u']
     if sys.argv[1]=='colossal':
         command+=['-m','torch.distributed.run','--standalone','--nproc-per-node=1']
-    command+=['-u','base_gpu.py',*sys.argv[1:]]
+    command+=['base_gpu.py',*sys.argv[1:]]
     os.execve(sys.executable,command,env)
