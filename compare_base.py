@@ -8,7 +8,7 @@ def compare(root, seeds):
     result = {}
     for seed in seeds:
         counts = None
-        for engine in ('torch','colossal'):
+        for engine in ('torch','colossal','master'):
             run = root/f'{engine}{seed}'
             report = json.loads((run/'metrics.json').read_text())
             steps = [json.loads(x) for x in (run/'steps.jsonl').read_text().splitlines()]

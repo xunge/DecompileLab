@@ -31,8 +31,8 @@ def wait_idle(gpu):
 
 
 if __name__=='__main__':
-    if sys.argv[1] not in ('torch','colossal'):
-        raise SystemExit('expected torch or colossal')
+    if sys.argv[1] not in ('torch','colossal','master'):
+        raise SystemExit('expected torch, master or colossal')
     uuid=wait_idle(os.environ.get('BASE_GPU','0'))
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,OMP_NUM_THREADS='8',
              TOKENIZERS_PARALLELISM='false',HF_HUB_OFFLINE='1')

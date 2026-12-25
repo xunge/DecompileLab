@@ -33,7 +33,7 @@ def plan(micro, seed):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('engine', choices=['torch','colossal'])
+    p.add_argument('engine', choices=['torch','colossal','master'])
     p.add_argument('--micro',type=int,choices=[1,2,4,8],default=8)
     p.add_argument('--warmup',type=int,default=8)
     p.add_argument('--measure',type=int,default=64)
@@ -49,7 +49,8 @@ def main():
     tok = PreTrainedTokenizerFast.from_pretrained(MODEL,local_files_only=True)
     tok.padding_side = 'right'
     collate = DataCollatorForSupervisedDataset(tok,max_length=4096,padding='longest')
-    native = a.engine=='torch'
+    native = a.engine!='colossal'
+    master = a.engine=='master'
     if not native:
         import colossalai
         from colossalai.booster import Booster
@@ -66,7 +67,15 @@ def main():
     model.requires_grad_(True).train()
     if native:
         model.cuda()
-    optim = torch.optim.AdamW(model.parameters(),lr=2e-5,betas=(.9,.95),weight_decay=.1,fused=True)
+    # Persistent BF16 working weights avoid casting FP32 weights per microbatch.
+    # Keep AdamW states, gradient clipping and master updates in FP32.
+    working = list(model.parameters())
+    params = working
+    if master:
+        params = [torch.nn.Parameter(x.detach().clone()) for x in working]
+        model.bfloat16()
+        working = list(model.parameters())
+    optim = torch.optim.AdamW(params,lr=2e-5,betas=(.9,.95),weight_decay=.1,fused=True)
     if not native:
         model,optim,*_ = booster.boost(model=model,optimizer=optim)
     a.out.mkdir(parents=True,exist_ok=True)
@@ -78,7 +87,7 @@ def main():
         # Causal, right-padded. Valid tokens cannot attend to trailing padding.
         ids = b['input_ids'].cuda()
         y = b['labels'].cuda()
-        with torch.autocast('cuda',dtype=torch.bfloat16,enabled=native):
+        with torch.autocast('cuda',dtype=torch.bfloat16,enabled=a.engine=='torch'):
             logits = model(input_ids=ids).logits
         return objective(logits,y,torch.ones_like(y,dtype=torch.float32))[0]/mass
 
@@ -115,6 +124,8 @@ def main():
             for g in optim.param_groups:
                 g['lr']=2e-5*factor
             optim.zero_grad()
+            if master:
+                model.zero_grad(set_to_none=True)
             value=0.
             for batch in group:
                 loss=compute(batch,mass)
@@ -123,9 +134,16 @@ def main():
                 else:
                     booster.backward(loss=loss,optimizer=optim)
                 value=value+loss.detach()
+            if master:
+                for p32,p16 in zip(params,working,strict=True):
+                    p32.grad=p16.grad.float()
+                    p16.grad=None
             if native:
-                torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
+                torch.nn.utils.clip_grad_norm_(params,1.,error_if_nonfinite=True)
             optim.step()
+            if master:
+                with torch.no_grad():
+                    torch._foreach_copy_(working,params)
             val=value.item()
             if not math.isfinite(val):
                 raise FloatingPointError(step)
