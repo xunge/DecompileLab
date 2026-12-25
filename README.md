@@ -9,6 +9,7 @@
 ```bash
 mkdir -p runs
 python3 prepare.py >runs/prepare.log 2>&1
+python3 cache.py
 python3 -m unittest -v
 python3 evaluate.py --self-test
 python3 schedule.py
@@ -33,3 +34,16 @@ python3 train.py --cpu-smoke --pairs runs/pilot.jsonl --variant both
 ```
 
 4,096 个候选编译出 2,173 对，其中 2,139 对在两种命名下均可完整输入。CPU 仅对第一个样本做一次 FP32 全参数 AdamW 更新，检查全部参数有梯度且输出层权重改变，不保存检查点。自检 164/164 通过。GPU 训练和模型 pass@1 尚未验证。
+
+## 全量数据结果
+
+本次制备已完成。可在仓库根目录执行 `sha256sum -c SHA256SUMS` 校验本机的 runs/ 产物。原始数据和二进制缓存不纳入 Git。已有有效缓存时，GPU 环境可直接执行 `python3 schedule.py`。缓存元数据保存在 runs/tokens.json。改动 train.py、prepare.py、分词器或重新生成数据后，执行 `python3 cache.py` 重建。
+
+414,390 个去重过滤后的候选中有 216,985 个编译配对成功。两个版本取共同长度上限后保留 213,642 个，每组 6,677 次优化器更新。各级别 O0、O1、O2、O3 分别为 53,558、53,436、53,658、52,990。改名组实际改名 204,525 条。原名下有 56,555 条样本的置信权重小于 1。
+
+| 实验 | 输入及目标 token | 目标 token 含 EOS |
+| --- | ---: | ---: |
+| base、evidence | 142,474,583 | 29,292,937 |
+| alias、both | 138,815,482 | 28,823,077 |
+
+四种配置的缓存都已完整读回，核对长度、起止标记和 token 总数，并抽查标签和权重。单卡环境尚缺 CUDA 设备映射、CUDA 版 PyTorch、ColossalAI 和 datasets。CPU 验证使用本机已有的 PyTorch 2.8.0+cpu 和 Transformers 4.55.4。
