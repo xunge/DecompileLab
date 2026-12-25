@@ -159,12 +159,10 @@ def main():
     if not a.epoch:
         report['after']=validate()
     else:
-        model.config.use_cache=True
-        if native:
-            model.save_pretrained(a.out)
-        else:
-            booster.save_model(model,str(a.out),shard=True)
-            model.config.save_pretrained(a.out)
+        # There is one rank, so every parameter is local after the step.
+        raw = model if native else model.unwrap()
+        raw.config.use_cache=True
+        raw.save_pretrained(a.out)
         tok.save_pretrained(a.out)
     print(json.dumps(report),flush=True)
     (a.out/'metrics.json').write_text(json.dumps(report,indent=2)+'\n')
