@@ -1,8 +1,38 @@
 # ExeBench 汇编到 C 的单卡实验
 
-工作目录为本仓库根目录。数据、基础权重和基准路径见 [prepare.py](prepare.py)。默认框架路径是本机 DecIR 中的 colossal_llama。使用指定上游版本时，将 COLOSSAL_FRAME 设为 LLM4Decompile/train/colossalai_llm4decompile 的绝对路径，目录下应有 colossal_llama/dataset/loader.py。当前实现复用它的 DataCollatorForSupervisedDataset 和 ColossalAI Booster，训练循环独立实现。没有核对本地副本与上游的版本一致性。
+## 只验证 base 的单卡入口
 
-## 运行
+当前工程在 `.venv` 中使用 Python 3.12、PyTorch 2.8.0+cu128、ColossalAI 0.6.0、Transformers 5.17.0。工作目录为仓库根目录。当前机器已经安装环境、检出上游并做好缓存。复现时先激活环境。
+
+```bash
+source .venv/bin/activate
+python -m unittest -q
+sha256sum -c SHA256SUMS
+export BASE_GPU=0
+for seed in 42 43; do
+    for engine in torch colossal master; do
+        python single_gpu.py "$engine" --seed "$seed" --out "runs/$engine$seed" || exit 1
+    done
+done
+python compare_base.py
+```
+
+`single_gpu.py` 等待 GPU 连续 30 秒没有计算进程，显存低于 512 MiB 且利用率不超过 2%，然后按 UUID 只暴露这张卡。所有配置均为 base 全参数训练。torch 使用常规 PyTorch AMP，colossal 使用 ColossalAI Booster 的 ZeRO-2 插件，master 使用原生 PyTorch BF16 工作权重和 FP32 主权重。默认只做短测，指定 `--epoch` 时训练完整一轮并将模型保存在 `--out` 下。短测不会保存权重。独立训练循环复用 LLM4Decompile 的 DataCollatorForSupervisedDataset，使用相同的 SDPA、目标 token 损失和 fused AdamW。
+
+新建环境和检出上游的命令如下。GPU 依赖锁定文件适用于 Linux x86-64、Python 3.12。
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install uv
+.venv/bin/uv pip install -r requirements-gpu.txt
+git clone --filter=blob:none --sparse https://github.com/albertan017/LLM4Decompile runs/upstream
+git -C runs/upstream sparse-checkout set train/colossalai_llm4decompile
+git -C runs/upstream checkout 85b364bf093eb2ee4f3687cfe38a203fca89f23e
+```
+
+## 数据制备与历史实验设计
+
+数据、模型和评测路径见 [prepare.py](prepare.py)。以下为数据制备命令。已有缓存时无需执行。
 
 需要 Linux x86-64、Python 3.10+、GCC、objdump、bubblewrap、libseccomp、prlimit。读取本地分片优先使用 PyArrow，离线后备仅支持本批文件的 Zstd V1 平坦字符串列。训练需要支持所用 GPU 的 CUDA PyTorch、Transformers、datasets、ColossalAI。显卡应能使用 BF16。
 
@@ -12,10 +42,9 @@ python3 prepare.py >runs/prepare.log 2>&1
 python3 cache.py
 python3 -m unittest -v
 python3 evaluate.py --self-test
-python3 schedule.py
 ```
 
-已有 runs/pairs.jsonl 时跳过制备。请勿与正在写 runs/pairs.tmp 的进程重复启动制备。调度器每两秒检查前两张卡，无计算进程、利用率为零、显存占用低于 512 MiB 连续 30 秒才启动，按 UUID 只暴露一张卡。每个任务训练完立即在同卡评测。日志、模型、预测位于 runs/实验名/。done 表示权重已保存，evaluated 表示评测结束。失败时停止派发后续任务。中途训练失败重启从原始权重开始。更换数据或配置需换用新的输出目录，避免沿用完成标志。
+已有 runs/pairs.jsonl 时跳过制备。请勿与正在写 runs/pairs.tmp 的进程重复启动制备。旧脚本 schedule.py 会使用两张卡并运行其他实验，本次单卡验证不使用该入口。
 
 ## 数据与实验
 
@@ -33,11 +62,11 @@ python3 train.py --cpu-smoke --pairs runs/pilot.jsonl
 python3 train.py --cpu-smoke --pairs runs/pilot.jsonl --variant both
 ```
 
-4,096 个候选编译出 2,173 对，其中 2,139 对在两种命名下均可完整输入。CPU 仅对第一个样本做一次 FP32 全参数 AdamW 更新，检查全部参数有梯度且输出层权重改变，不保存检查点。自检 164/164 通过。GPU 训练和模型 pass@1 尚未验证。
+4,096 个候选编译出 2,173 对，其中 2,139 对在两种命名下均可完整输入。CPU 仅对第一个样本做一次 FP32 全参数 AdamW 更新，检查全部参数有梯度且输出层权重改变，不保存检查点。自检 164/164 通过。此项自检不代表模型 pass@1。
 
 ## 全量数据结果
 
-本次制备已完成。可在仓库根目录执行 `sha256sum -c SHA256SUMS` 校验本机的 runs/ 产物。原始数据和二进制缓存不纳入 Git。已有有效缓存时，GPU 环境可直接执行 `python3 schedule.py`。缓存元数据保存在 runs/tokens.json。改动 train.py、prepare.py、分词器或重新生成数据后，执行 `python3 cache.py` 重建。
+本次制备已完成。可在仓库根目录执行 `sha256sum -c SHA256SUMS` 校验本机的 runs/ 产物。原始数据和二进制缓存不纳入 Git。缓存元数据保存在 runs/tokens.json。改动 train.py、prepare.py、分词器或重新生成数据后，执行 `python3 cache.py` 重建。
 
 414,390 个去重过滤后的候选中有 216,985 个编译配对成功。两个版本取共同长度上限后保留 213,642 个，每组 6,677 次优化器更新。各级别 O0、O1、O2、O3 分别为 53,558、53,436、53,658、52,990。改名组实际改名 204,525 条。原名下有 56,555 条样本的置信权重小于 1。
 
@@ -46,4 +75,4 @@ python3 train.py --cpu-smoke --pairs runs/pilot.jsonl --variant both
 | base、evidence | 142,474,583 | 29,292,937 |
 | alias、both | 138,815,482 | 28,823,077 |
 
-四种配置的缓存都已完整读回，核对长度、起止标记和 token 总数，并抽查标签和权重。单卡环境尚缺 CUDA 设备映射、CUDA 版 PyTorch、ColossalAI 和 datasets。CPU 验证使用本机已有的 PyTorch 2.8.0+cpu 和 Transformers 4.55.4。
+四种配置的缓存都已完整读回，核对长度、起止标记和 token 总数，并抽查标签和权重。CPU 验证使用本机已有的 PyTorch 2.8.0+cpu 和 Transformers 4.55.4。
