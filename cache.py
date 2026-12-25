@@ -9,7 +9,7 @@ import struct
 import time
 
 import numpy as np
-from transformers import AutoTokenizer
+from transformers import PreTrainedTokenizerFast
 from train import encode
 from prepare import MODEL
 
@@ -41,7 +41,7 @@ def source(follow):
 
 
 def build(follow):
-    tok = AutoTokenizer.from_pretrained(MODEL,local_files_only=True)
+    tok = PreTrainedTokenizerFast.from_pretrained(MODEL,local_files_only=True)
     stats = Counter()
     sig = signature()
     files = [ROOT/(k+'.bin') for k in ('original','alias')]

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
 from prepare import MODEL, normalize
 
 FRAME = '/home/jiang/share/project/jiang/DecIR/train'
@@ -86,7 +86,7 @@ def main():
     p.add_argument('--out', type=Path)
     a = p.parse_args()
     torch.manual_seed(42)
-    tok = AutoTokenizer.from_pretrained(a.model, local_files_only=True)
+    tok = PreTrainedTokenizerFast.from_pretrained(a.model, local_files_only=True)
     tok.padding_side = 'right'
     smoke = a.cpu_smoke
     if smoke:

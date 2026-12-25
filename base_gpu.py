@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
 
 from cache import load
 from train import MODEL, expand, objective
@@ -46,7 +46,7 @@ def main():
     torch.manual_seed(a.seed)
     sys.path.insert(0,'runs/upstream/train/colossalai_llm4decompile')
     from colossal_llama.dataset.loader import DataCollatorForSupervisedDataset
-    tok = AutoTokenizer.from_pretrained(MODEL,local_files_only=True)
+    tok = PreTrainedTokenizerFast.from_pretrained(MODEL,local_files_only=True)
     tok.padding_side = 'right'
     collate = DataCollatorForSupervisedDataset(tok,max_length=4096,padding='longest')
     native = a.engine=='torch'

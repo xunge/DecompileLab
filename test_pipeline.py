@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 import torch
-from transformers import AutoTokenizer
+from transformers import PreTrainedTokenizerFast
 
 import evaluate
 import schedule
@@ -14,7 +14,7 @@ from train import encode, objective
 class Pipeline(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tok = AutoTokenizer.from_pretrained(MODEL)
+        cls.tok = PreTrainedTokenizerFast.from_pretrained(MODEL)
         src = 'int square(int x) { return x*x; }'
         cls.x = compile_pair((fingerprint(src),'square',src))
 

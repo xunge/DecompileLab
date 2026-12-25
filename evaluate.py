@@ -56,11 +56,11 @@ def check(src, test):
 
 def generate(path, tasks):
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
     from train import prompt
     if torch.cuda.device_count() != 1:
         raise RuntimeError('select a single GPU')
-    tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
+    tok = PreTrainedTokenizerFast.from_pretrained(path, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(path, local_files_only=True,
                                                 torch_dtype=torch.bfloat16).cuda().eval()
     with torch.inference_mode():
