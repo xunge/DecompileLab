@@ -1,0 +1,624 @@
+{
+  "original": {
+    "results": {
+      "colossal": {
+        "engine": "colossal",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "seconds": 7091.229666289873,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20091.66106652735,
+        "peak_gib": 64.23992681503296,
+        "mean_loss": 0.466481463975565,
+        "status": {
+          "pass": 203,
+          "test_fail": 385,
+          "compile_fail": 68
+        },
+        "by_level": {
+          "O2": 43,
+          "O3": 41,
+          "O0": 84,
+          "O1": 35
+        },
+        "pass_at_1": 0.3094512195121951
+      },
+      "master": {
+        "engine": "master",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6294.22214853717,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 22635.772878323383,
+        "peak_gib": 56.62641525268555,
+        "mean_loss": 0.46618179535506926,
+        "status": {
+          "pass": 210,
+          "test_fail": 371,
+          "compile_fail": 75
+        },
+        "by_level": {
+          "O2": 48,
+          "O0": 85,
+          "O3": 34,
+          "O1": 43
+        },
+        "pass_at_1": 0.3201219512195122
+      },
+      "torch": {
+        "engine": "torch",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 7078.260534198955,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20128.473981937685,
+        "peak_gib": 66.63416576385498,
+        "mean_loss": 0.46625548831686675,
+        "status": {
+          "pass": 211,
+          "compile_fail": 78,
+          "test_fail": 367
+        },
+        "by_level": {
+          "O2": 43,
+          "O0": 86,
+          "O3": 41,
+          "O1": 41
+        },
+        "pass_at_1": 0.32164634146341464
+      },
+      "liger": {
+        "engine": "liger",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6220.588908370119,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 22903.71299223667,
+        "peak_gib": 46.41141891479492,
+        "mean_loss": 0.4662340193210256,
+        "status": {
+          "pass": 212,
+          "compile_fail": 71,
+          "test_fail": 373
+        },
+        "by_level": {
+          "O2": 43,
+          "O0": 82,
+          "O3": 43,
+          "O1": 44
+        },
+        "pass_at_1": 0.3231707317073171
+      },
+      "accelerate": {
+        "engine": "accelerate",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 7252.419306030963,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 19645.11109851592,
+        "peak_gib": 68.62911891937256,
+        "mean_loss": 0.4663392772427465,
+        "status": {
+          "pass": 209,
+          "test_fail": 376,
+          "compile_fail": 71
+        },
+        "by_level": {
+          "O2": 40,
+          "O0": 85,
+          "O3": 43,
+          "O1": 41
+        },
+        "pass_at_1": 0.31859756097560976
+      },
+      "deepspeed": {
+        "engine": "deepspeed",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6990.755670664832,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20380.426625101954,
+        "peak_gib": 56.68312358856201,
+        "mean_loss": 0.46636752215388005,
+        "status": {
+          "pass": 201,
+          "test_fail": 375,
+          "compile_fail": 80
+        },
+        "by_level": {
+          "O2": 39,
+          "O0": 82,
+          "O3": 44,
+          "O1": 36
+        },
+        "pass_at_1": 0.30640243902439024
+      }
+    },
+    "paired": {
+      "colossal minus master": {
+        "only_left": 30,
+        "only_right": 37,
+        "difference": -0.010670731707317074,
+        "ci95": [
+          -0.038109756097560975,
+          0.01676829268292683
+        ]
+      },
+      "colossal minus torch": {
+        "only_left": 27,
+        "only_right": 35,
+        "difference": -0.012195121951219513,
+        "ci95": [
+          -0.038109756097560975,
+          0.013719512195121951
+        ]
+      },
+      "colossal minus liger": {
+        "only_left": 31,
+        "only_right": 40,
+        "difference": -0.013719512195121951,
+        "ci95": [
+          -0.042682926829268296,
+          0.01524390243902439
+        ]
+      },
+      "colossal minus accelerate": {
+        "only_left": 26,
+        "only_right": 32,
+        "difference": -0.009146341463414634,
+        "ci95": [
+          -0.036585365853658534,
+          0.018292682926829267
+        ]
+      },
+      "colossal minus deepspeed": {
+        "only_left": 31,
+        "only_right": 29,
+        "difference": 0.003048780487804878,
+        "ci95": [
+          -0.022865853658536585,
+          0.03048780487804878
+        ]
+      },
+      "master minus torch": {
+        "only_left": 31,
+        "only_right": 32,
+        "difference": -0.001524390243902439,
+        "ci95": [
+          -0.028963414634146343,
+          0.025914634146341462
+        ]
+      },
+      "master minus liger": {
+        "only_left": 30,
+        "only_right": 32,
+        "difference": -0.003048780487804878,
+        "ci95": [
+          -0.028963414634146343,
+          0.021341463414634148
+        ]
+      },
+      "master minus accelerate": {
+        "only_left": 32,
+        "only_right": 31,
+        "difference": 0.001524390243902439,
+        "ci95": [
+          -0.025914634146341462,
+          0.028963414634146343
+        ]
+      },
+      "master minus deepspeed": {
+        "only_left": 33,
+        "only_right": 24,
+        "difference": 0.013719512195121951,
+        "ci95": [
+          -0.012195121951219513,
+          0.039634146341463415
+        ]
+      },
+      "torch minus liger": {
+        "only_left": 29,
+        "only_right": 30,
+        "difference": -0.001524390243902439,
+        "ci95": [
+          -0.027439024390243903,
+          0.024390243902439025
+        ]
+      },
+      "torch minus accelerate": {
+        "only_left": 26,
+        "only_right": 24,
+        "difference": 0.003048780487804878,
+        "ci95": [
+          -0.019817073170731708,
+          0.025914634146341462
+        ]
+      },
+      "torch minus deepspeed": {
+        "only_left": 28,
+        "only_right": 18,
+        "difference": 0.01524390243902439,
+        "ci95": [
+          -0.004573170731707317,
+          0.0350609756097561
+        ]
+      },
+      "liger minus accelerate": {
+        "only_left": 30,
+        "only_right": 27,
+        "difference": 0.004573170731707317,
+        "ci95": [
+          -0.021341463414634148,
+          0.03048780487804878
+        ]
+      },
+      "liger minus deepspeed": {
+        "only_left": 34,
+        "only_right": 23,
+        "difference": 0.01676829268292683,
+        "ci95": [
+          -0.006097560975609756,
+          0.042682926829268296
+        ]
+      },
+      "accelerate minus deepspeed": {
+        "only_left": 26,
+        "only_right": 18,
+        "difference": 0.012195121951219513,
+        "ci95": [
+          -0.012195121951219513,
+          0.036585365853658534
+        ]
+      }
+    }
+  },
+  "audited": {
+    "results": {
+      "colossal": {
+        "engine": "colossal",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.8.0+cu128",
+        "seconds": 7091.229666289873,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20091.66106652735,
+        "peak_gib": 64.23992681503296,
+        "mean_loss": 0.466481463975565,
+        "status": {
+          "pass": 199,
+          "test_fail": 388,
+          "compile_fail": 68,
+          "early_exit": 1
+        },
+        "by_level": {
+          "O2": 42,
+          "O3": 40,
+          "O0": 83,
+          "O1": 34
+        },
+        "pass_at_1": 0.30335365853658536
+      },
+      "master": {
+        "engine": "master",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6294.22214853717,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 22635.772878323383,
+        "peak_gib": 56.62641525268555,
+        "mean_loss": 0.46618179535506926,
+        "status": {
+          "pass": 207,
+          "test_fail": 373,
+          "compile_fail": 75,
+          "early_exit": 1
+        },
+        "by_level": {
+          "O2": 47,
+          "O0": 83,
+          "O3": 34,
+          "O1": 43
+        },
+        "pass_at_1": 0.3155487804878049
+      },
+      "torch": {
+        "engine": "torch",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 7078.260534198955,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20128.473981937685,
+        "peak_gib": 66.63416576385498,
+        "mean_loss": 0.46625548831686675,
+        "status": {
+          "pass": 207,
+          "compile_fail": 78,
+          "test_fail": 370,
+          "early_exit": 1
+        },
+        "by_level": {
+          "O2": 42,
+          "O0": 84,
+          "O3": 41,
+          "O1": 40
+        },
+        "pass_at_1": 0.3155487804878049
+      },
+      "liger": {
+        "engine": "liger",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6220.588908370119,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 22903.71299223667,
+        "peak_gib": 46.41141891479492,
+        "mean_loss": 0.4662340193210256,
+        "status": {
+          "pass": 209,
+          "compile_fail": 71,
+          "test_fail": 376
+        },
+        "by_level": {
+          "O2": 42,
+          "O0": 82,
+          "O3": 42,
+          "O1": 43
+        },
+        "pass_at_1": 0.31859756097560976
+      },
+      "accelerate": {
+        "engine": "accelerate",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 7252.419306030963,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 19645.11109851592,
+        "peak_gib": 68.62911891937256,
+        "mean_loss": 0.4663392772427465,
+        "status": {
+          "pass": 204,
+          "test_fail": 381,
+          "compile_fail": 71
+        },
+        "by_level": {
+          "O2": 39,
+          "O0": 84,
+          "O3": 41,
+          "O1": 40
+        },
+        "pass_at_1": 0.31097560975609756
+      },
+      "deepspeed": {
+        "engine": "deepspeed",
+        "seed": 42,
+        "micro": 8,
+        "steps": 6677,
+        "warmup": 0,
+        "device": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "torch": "2.16.0+cu132",
+        "seconds": 6990.755670664832,
+        "tokens": 142474583,
+        "targets": 29292937,
+        "examples": 213642,
+        "tps": 20380.426625101954,
+        "peak_gib": 56.68312358856201,
+        "mean_loss": 0.46636752215388005,
+        "status": {
+          "pass": 197,
+          "test_fail": 378,
+          "compile_fail": 80,
+          "early_exit": 1
+        },
+        "by_level": {
+          "O2": 38,
+          "O0": 80,
+          "O3": 43,
+          "O1": 36
+        },
+        "pass_at_1": 0.3003048780487805
+      }
+    },
+    "paired": {
+      "colossal minus master": {
+        "only_left": 28,
+        "only_right": 36,
+        "difference": -0.012195121951219513,
+        "ci95": [
+          -0.038109756097560975,
+          0.013719512195121951
+        ]
+      },
+      "colossal minus torch": {
+        "only_left": 26,
+        "only_right": 34,
+        "difference": -0.012195121951219513,
+        "ci95": [
+          -0.036585365853658534,
+          0.012195121951219513
+        ]
+      },
+      "colossal minus liger": {
+        "only_left": 30,
+        "only_right": 40,
+        "difference": -0.01524390243902439,
+        "ci95": [
+          -0.04420731707317073,
+          0.012195121951219513
+        ]
+      },
+      "colossal minus accelerate": {
+        "only_left": 25,
+        "only_right": 30,
+        "difference": -0.007621951219512195,
+        "ci95": [
+          -0.03353658536585366,
+          0.018292682926829267
+        ]
+      },
+      "colossal minus deepspeed": {
+        "only_left": 30,
+        "only_right": 28,
+        "difference": 0.003048780487804878,
+        "ci95": [
+          -0.022865853658536585,
+          0.028963414634146343
+        ]
+      },
+      "master minus torch": {
+        "only_left": 31,
+        "only_right": 31,
+        "difference": 0.0,
+        "ci95": [
+          -0.027439024390243903,
+          0.025914634146341462
+        ]
+      },
+      "master minus liger": {
+        "only_left": 29,
+        "only_right": 31,
+        "difference": -0.003048780487804878,
+        "ci95": [
+          -0.027439024390243903,
+          0.021341463414634148
+        ]
+      },
+      "master minus accelerate": {
+        "only_left": 31,
+        "only_right": 28,
+        "difference": 0.004573170731707317,
+        "ci95": [
+          -0.022865853658536585,
+          0.03048780487804878
+        ]
+      },
+      "master minus deepspeed": {
+        "only_left": 33,
+        "only_right": 23,
+        "difference": 0.01524390243902439,
+        "ci95": [
+          -0.010670731707317074,
+          0.041158536585365856
+        ]
+      },
+      "torch minus liger": {
+        "only_left": 28,
+        "only_right": 30,
+        "difference": -0.003048780487804878,
+        "ci95": [
+          -0.028963414634146343,
+          0.022865853658536585
+        ]
+      },
+      "torch minus accelerate": {
+        "only_left": 25,
+        "only_right": 22,
+        "difference": 0.004573170731707317,
+        "ci95": [
+          -0.01676829268292683,
+          0.025914634146341462
+        ]
+      },
+      "torch minus deepspeed": {
+        "only_left": 27,
+        "only_right": 17,
+        "difference": 0.01524390243902439,
+        "ci95": [
+          -0.004573170731707317,
+          0.0350609756097561
+        ]
+      },
+      "liger minus accelerate": {
+        "only_left": 31,
+        "only_right": 26,
+        "difference": 0.007621951219512195,
+        "ci95": [
+          -0.018292682926829267,
+          0.03353658536585366
+        ]
+      },
+      "liger minus deepspeed": {
+        "only_left": 34,
+        "only_right": 22,
+        "difference": 0.018292682926829267,
+        "ci95": [
+          -0.006097560975609756,
+          0.042682926829268296
+        ]
+      },
+      "accelerate minus deepspeed": {
+        "only_left": 25,
+        "only_right": 18,
+        "difference": 0.010670731707317074,
+        "ci95": [
+          -0.013719512195121951,
+          0.0350609756097561
+        ]
+      }
+    }
+  }
+}
