@@ -33,7 +33,7 @@ def plan(micro, seed):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('engine', choices=['torch','colossal','master'])
+    p.add_argument('engine', choices=['torch','colossal','master','liger','accelerate'])
     p.add_argument('--micro',type=int,choices=[1,2,4,8],default=8)
     p.add_argument('--warmup',type=int,default=8)
     p.add_argument('--measure',type=int,default=64)
@@ -50,7 +50,17 @@ def main():
     tok.padding_side = 'right'
     collate = DataCollatorForSupervisedDataset(tok,max_length=4096,padding='longest')
     native = a.engine!='colossal'
-    master = a.engine=='master'
+    master = a.engine in ('master','liger')
+    accelerator = None
+    if a.engine=='accelerate':
+        from accelerate import Accelerator
+        accelerator = Accelerator(mixed_precision='bf16',gradient_accumulation_steps=1)
+        assert accelerator.num_processes==1 and accelerator.device.type=='cuda'
+    if a.engine=='liger':
+        from liger_kernel.transformers import apply_liger_kernel_to_llama
+        # Only substitute equivalent kernels. The masked CE is shared by all runs.
+        apply_liger_kernel_to_llama(rope=True,rms_norm=True,swiglu=True,
+                                   fused_linear_cross_entropy=False,cross_entropy=False)
     if not native:
         import colossalai
         from colossalai.booster import Booster
@@ -76,6 +86,8 @@ def main():
         model.bfloat16()
         working = list(model.parameters())
     optim = torch.optim.AdamW(params,lr=2e-5,betas=(.9,.95),weight_decay=.1,fused=True)
+    if accelerator:
+        model,optim = accelerator.prepare(model,optim)
     if not native:
         model,optim,*_ = booster.boost(model=model,optimizer=optim)
     a.out.mkdir(parents=True,exist_ok=True)
@@ -103,6 +115,8 @@ def main():
     report = dict(engine=a.engine,seed=a.seed,micro=a.micro,steps=stop,warmup=a.warmup,
                   device=torch.cuda.get_device_name(),torch=torch.__version__)
     raw = model if native else model.unwrap()
+    if accelerator:
+        raw = accelerator.unwrap_model(model)
     resume = a.out/'resume.pt'
     offset = 0
     elapsed = 0.
@@ -160,7 +174,9 @@ def main():
             value=0.
             for batch in group:
                 loss=compute(batch,mass)
-                if native:
+                if accelerator:
+                    accelerator.backward(loss)
+                elif native:
                     loss.backward()
                 else:
                     booster.backward(loss=loss,optimizer=optim)
@@ -169,7 +185,11 @@ def main():
                 for p32,p16 in zip(params,working,strict=True):
                     p32.grad=p16.grad.float()
                     p16.grad=None
-            if native:
+            if accelerator:
+                norm = accelerator.clip_grad_norm_(params,1.)
+                if not torch.isfinite(norm):
+                    raise FloatingPointError(step)
+            elif native:
                 torch.nn.utils.clip_grad_norm_(params,1.,error_if_nonfinite=True)
             optim.step()
             if master:

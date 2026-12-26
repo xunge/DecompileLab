@@ -17,10 +17,15 @@ EVAL_PY = '.venv/bin/python'
 NATIVE_PY = '.venv-torch/bin/python'
 
 
-def run(engine):
+EXTRA = ('liger','accelerate','deepspeed')
+
+
+def run(engine, gpu='0'):
     out = ROOT/engine
     python = EVAL_PY if engine=='colossal' else NATIVE_PY
-    env = dict(os.environ,BASE_GPU='0',CUDA_VISIBLE_DEVICES='0',HF_HUB_OFFLINE='1',
+    if engine in EXTRA:
+        python = '.venv-extra/bin/python'
+    env = dict(os.environ,BASE_GPU=gpu,CUDA_VISIBLE_DEVICES=gpu,HF_HUB_OFFLINE='1',
                TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='8')
     if not (out/'metrics.json').exists():
         with (ROOT/f'{engine}.log').open('a') as f:
@@ -29,18 +34,18 @@ def run(engine):
                            stderr=subprocess.STDOUT,check=True)
     assert json.loads((out/'metrics.json').read_text())['examples']==213642
     if not (out/'scores.json').exists():
-        env['CUDA_VISIBLE_DEVICES']=wait_idle('0')
+        env['CUDA_VISIBLE_DEVICES']=wait_idle(gpu)
         with (ROOT/f'{engine}-eval.log').open('a') as f:
             subprocess.run([EVAL_PY,'-u','evaluate.py','--model',str(out)],
                            env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
     print(engine,(out/'scores.json').read_text(),flush=True)
 
 
-def summary():
+def summary(engines=ENGINES):
     report={}
     passed={}
     workload=None
-    for engine in ENGINES:
+    for engine in engines:
         out=ROOT/engine
         info=json.loads((out/'metrics.json').read_text())
         assert (info['seed'],info['steps'],info['examples'],info['tokens'],info['targets'])==(
@@ -61,7 +66,7 @@ def summary():
     # Resample tasks, preserving all four optimization levels as a cluster.
     diffs={}
     rng=random.Random(42)
-    for a,b in combinations(ENGINES,2):
+    for a,b in combinations(engines,2):
         left,right=passed[a],passed[b]
         delta=[sum(int((i,o) in left)-int((i,o) in right) for o in levels) for i in range(164)]
         boot=sorted(sum(rng.choices(delta,k=164))/656 for _ in range(10000))
@@ -74,13 +79,15 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--wait-first',action='store_true')
     p.add_argument('--summary-only',action='store_true')
+    p.add_argument('--gpu',choices=['0','1'],default='0')
+    p.add_argument('--jobs',nargs='+',choices=ENGINES+EXTRA,default=ENGINES)
     args=p.parse_args()
     ROOT.mkdir(parents=True,exist_ok=True)
     if args.wait_first:
         while not (ROOT/'colossal.exit').exists():
             time.sleep(10)
     if not args.summary_only:
-        for engine in ENGINES:
+        for engine in args.jobs:
             print('starting',engine,time.ctime(),flush=True)
-            run(engine)
-    print(json.dumps(summary(),indent=2))
+            run(engine,args.gpu)
+    print(json.dumps(summary(args.jobs),indent=2))
