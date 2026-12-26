@@ -54,7 +54,7 @@ def check(src, test):
     return {0:'pass',20:'compile_fail',21:'test_fail'}[rc]
 
 
-def generate(path, tasks):
+def generate(path, tasks, batch_size):
     import torch
     from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
     from train import prompt
@@ -63,18 +63,26 @@ def generate(path, tasks):
     tok = PreTrainedTokenizerFast.from_pretrained(path, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(path, local_files_only=True,
                                                 torch_dtype=torch.bfloat16).cuda().eval()
+    tok.padding_side = 'left'
     with torch.inference_mode():
-        for row in tasks:
-            ids = [tok.bos_token_id]+tok.encode(prompt(row['input_asm_prompt']), add_special_tokens=False)
-            generated = model.generate(torch.tensor([ids],device='cuda'), max_new_tokens=1024,
-                                       do_sample=False, pad_token_id=tok.eos_token_id)
-            yield tok.decode(generated[0,len(ids):], skip_special_tokens=True)
+        for start in range(0,len(tasks),batch_size):
+            batch = tasks[start:start+batch_size]
+            ids = [[tok.bos_token_id]+tok.encode(prompt(row['input_asm_prompt']),
+                    add_special_tokens=False) for row in batch]
+            inputs = tok.pad({'input_ids':ids},padding=True,return_attention_mask=True,
+                             return_tensors='pt').to('cuda')
+            generated = model.generate(**inputs,max_new_tokens=1024,do_sample=False,
+                                       pad_token_id=tok.eos_token_id,eos_token_id=tok.eos_token_id)
+            width = inputs['input_ids'].shape[1]
+            for tokens in generated[:,width:].cpu().tolist():
+                yield tok.decode(tokens,skip_special_tokens=True)
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--benchmark',type=Path,default=EVAL)
     p.add_argument('--model',type=Path)
+    p.add_argument('--batch-size',type=int,default=24)
     p.add_argument('--self-test',action='store_true')
     args = p.parse_args()
     tasks = json.loads(args.benchmark.read_text())
@@ -88,17 +96,22 @@ def main():
     else:
         if not args.model:
             p.error('--model required')
-        results = generate(args.model, tasks)
+        tasks.sort(key=lambda x:len(x['input_asm_prompt']))
+        results = generate(args.model,tasks,args.batch_size)
         path = args.model/'predictions.jsonl'
     counts = collections.defaultdict(collections.Counter)
     path.parent.mkdir(exist_ok=True,parents=True)
-    with path.open('w') as out:
+    tmp = path.with_suffix('.tmp')
+    with tmp.open('w') as out:
         for row, src in zip(tasks,results,strict=True):
             status = check(src,row['c_test'])
             for group in (row['type'],'all'):
                 counts[group][status] += 1
             print(json.dumps(dict(task=row['task_id'],opt=row['type'],status=status,src=src)),
                   file=out,flush=True)
+    tmp.replace(path)
+    if not args.self_test:
+        (args.model/'scores.json').write_text(json.dumps(counts,indent=2)+'\n')
     for group,cnt in counts.items():
         print(group, dict(cnt), 'pass@1',cnt['pass']/sum(cnt.values()))
 
