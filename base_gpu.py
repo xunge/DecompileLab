@@ -102,14 +102,45 @@ def main():
 
     report = dict(engine=a.engine,seed=a.seed,micro=a.micro,steps=stop,warmup=a.warmup,
                   device=torch.cuda.get_device_name(),torch=torch.__version__)
+    raw = model if native else model.unwrap()
+    resume = a.out/'resume.pt'
+    offset = 0
+    elapsed = 0.
+    previous_peak = 0
+    if a.epoch and resume.exists():
+        ck = torch.load(resume,map_location='cpu',weights_only=True,mmap=True)
+        if ck['config'] != (a.engine,a.seed,a.micro,a.warmup,total):
+            raise RuntimeError('checkpoint mismatch')
+        raw.load_state_dict(ck['model'])
+        optim.load_state_dict(ck['optim'])
+        if master:
+            with torch.no_grad():
+                for dst,src in zip(params,ck['master'],strict=True):
+                    dst.copy_(src)
+        offset,elapsed,previous_peak = ck['step'],ck['seconds'],ck['peak']
+        del ck
+        print('resuming after step',offset,flush=True)
     if not a.epoch:
         report['before']=validate()
     n=targets=examples=0
     warm=max(1,round(.03*total))
     losses=[]
-    with (a.out/'steps.jsonl').open('w') as log:
-        for i,group in enumerate(groups[:stop]):
-            if i==a.warmup:
+    log_path = a.out/'steps.jsonl'
+    if offset:
+        history=log_path.read_text().splitlines()[:offset]
+        assert len(history)==offset
+        log_path.write_text(''.join(line+'\n' for line in history))
+        for line in history:
+            rec=json.loads(line)
+            losses.append(rec['loss'])
+            if rec['step']>a.warmup:
+                n+=rec['tokens']
+                targets+=rec['targets']
+                examples+=32
+    with log_path.open('a' if offset else 'w') as log:
+        for i in range(offset,stop):
+            group=groups[i]
+            if i==max(a.warmup,offset):
                 torch.cuda.synchronize()
                 torch.cuda.reset_peak_memory_stats()
                 start=time.perf_counter()
@@ -149,18 +180,28 @@ def main():
                 raise FloatingPointError(step)
             losses.append(val)
             print(json.dumps(dict(step=step,tokens=tokens,targets=mass,loss=val)),file=log,flush=True)
+            if a.epoch and step%1500==0 and step<stop and step>a.warmup:
+                torch.cuda.synchronize()
+                state=dict(model=raw.state_dict(),optim=optim.state_dict(),
+                           config=(a.engine,a.seed,a.micro,a.warmup,total),step=step,
+                           seconds=elapsed+time.perf_counter()-start,
+                           peak=max(previous_peak,torch.cuda.max_memory_allocated()))
+                if master:
+                    state['master']=[p.detach() for p in params]
+                torch.save(state,resume.with_suffix('.tmp'))
+                resume.with_suffix('.tmp').replace(resume)
+                del state
             if step%10==0 or step==1:
                 print(step,val,flush=True)
     torch.cuda.synchronize()
-    seconds=time.perf_counter()-start
+    seconds=elapsed+time.perf_counter()-start
     report.update(seconds=seconds,tokens=n,targets=targets,examples=examples,tps=n/seconds,
-                  peak_gib=torch.cuda.max_memory_allocated()/2**30,
+                  peak_gib=max(previous_peak,torch.cuda.max_memory_allocated())/2**30,
                   mean_loss=sum(losses[a.warmup:])/len(losses[a.warmup:]))
     if not a.epoch:
         report['after']=validate()
     else:
         # There is one rank, so every parameter is local after the step.
-        raw = model if native else model.unwrap()
         raw.config.use_cache=True
         raw.save_pretrained(a.out)
         tok.save_pretrained(a.out)
