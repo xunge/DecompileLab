@@ -15,7 +15,10 @@ def main(engines):
     def replay(x):
         test=tests[x['task'],x['opt']]
         if x['status']=='pass':
-            x['status']=check(x['src'],test,require_return=True)
+            for _ in range(3):
+                x['status']=check(x['src'],test,require_return=True)
+                if x['status']!='pass':
+                    break
         return x
     with ThreadPoolExecutor(6) as pool:
         ref=[dict(task=x['task_id'],opt=x['type'],status='pass',src=x['c_func']) for x in tasks[::4]]
