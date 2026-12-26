@@ -98,6 +98,13 @@ def main():
                       gradient_clipping=1.0,steps_per_print=10000)
         model,optim,_,_ = deepspeed.initialize(model=model,optimizer=optim,config=config)
         assert model.zero_optimization_stage()==0 and optim.fp32_groups[0][0].dtype==torch.float32
+        # DeepSpeed 0.20.4 initializes unfused AdamW with a dummy zero-gradient
+        # step. Reset its bias-correction counter and undo decoupled weight decay.
+        model.basic_optimizer.state.clear()
+        with torch.no_grad():
+            for master_group,working_group in zip(optim.fp32_groups,optim.fp16_groups,strict=True):
+                for p32,p16 in zip(master_group,working_group,strict=True):
+                    p32.copy_(p16)
     elif not native:
         model,optim,*_ = booster.boost(model=model,optimizer=optim)
     a.out.mkdir(parents=True,exist_ok=True)
