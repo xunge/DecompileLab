@@ -41,7 +41,7 @@ def run(engine, gpu='0'):
     print(engine,(out/'scores.json').read_text(),flush=True)
 
 
-def summary(engines=ENGINES):
+def summary(engines=ENGINES, audited=False):
     report={}
     passed={}
     workload=None
@@ -54,7 +54,8 @@ def summary(engines=ENGINES):
         schedule=[(x['step'],x['tokens'],x['targets']) for x in steps]
         assert len(schedule)==6677 and (workload is None or schedule==workload)
         workload=schedule
-        rows=[json.loads(x) for x in (out/'predictions.jsonl').read_text().splitlines()]
+        filename='audited.jsonl' if audited else 'predictions.jsonl'
+        rows=[json.loads(x) for x in (out/filename).read_text().splitlines()]
         levels=['O0','O1','O2','O3']
         keys={(i,o) for i in range(164) for o in levels}
         assert len(rows)==656 and {(x['task'],x['opt']) for x in rows}==keys

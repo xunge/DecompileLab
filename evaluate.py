@@ -29,11 +29,21 @@ def filter_fd():
     return fd
 
 
-def check(src, test):
+def check(src, test, *, require_return=False):
     if re.search(r'(?m)^\s*#\s*(define|undef).*\b(assert|NDEBUG|main)\b',src):
         return 'compile_fail'
     headers = ''.join('#include <'+h+'.h>\n' for h in
                       'stdio stdlib stdbool ctype limits string float math stdint'.split())
+    completion = ''
+    if require_return:
+        # GCC runs cleanup on a normal return/fallthrough, but not on exit(0).
+        headers += ('static void eval_complete(int *p) { FILE *f=fopen("main.done","w");'
+                    ' if(f){fputc(1,f);fclose(f);} }\n')
+        test,n = re.subn(r'\bmain\s*\(\s*\)\s*\{',
+            'main(){ int guard __attribute__((cleanup(eval_complete)))=0;\n',test)
+        if n!=1:
+            raise ValueError('unexpected test entry point')
+        completion='; test -s main.done || exit 22'
     code = headers+src+'\n'+test+'\n'
     fd = filter_fd()
     cmd = ['bwrap','--die-with-parent','--new-session','--unshare-pid','--unshare-ipc',
@@ -41,7 +51,7 @@ def check(src, test):
            '--dev','/dev','--tmpfs','/tmp','--chdir','/tmp','--clearenv','--setenv','PATH','/usr/bin',
            '--seccomp',str(fd),'/usr/bin/prlimit','--as=536870912','--cpu=3','--core=0',
            '--fsize=8388608','--','/usr/bin/bash','-c',
-           'gcc -std=gnu11 -w -x c - -lm -o prog || exit 20; ./prog || exit 21']
+           'gcc -std=gnu11 -w -x c - -lm -o prog || exit 20; ./prog || exit 21'+completion]
     try:
         rc = subprocess.run(cmd, input=code.encode(), pass_fds=(fd,), timeout=7,
                             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
@@ -49,9 +59,9 @@ def check(src, test):
         return 'timeout'
     finally:
         os.close(fd)
-    if rc not in (0,20,21):
+    if rc not in (0,20,21,22):
         raise RuntimeError(f'sandbox error {rc}')
-    return {0:'pass',20:'compile_fail',21:'test_fail'}[rc]
+    return {0:'pass',20:'compile_fail',21:'test_fail',22:'early_exit'}[rc]
 
 
 def generate(path, tasks, batch_size):
