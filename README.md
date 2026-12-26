@@ -1,5 +1,7 @@
 # ExeBench 汇编到 C 的单卡实验
 
+[八模型单轮训练设计、预计耗时和进度入口](results/SCALE.md)
+
 本项目已完成六组全量实验。[完整训练与 HumanEval 评测报告](results/FULL.md) 包含各优化级别通过数、复测、显存、耗时和复现入口。单轮训练推荐 Liger + Master。以下短测仅覆盖早期三个方案。
 
 ## GPU 0 上的 base 短测结果
