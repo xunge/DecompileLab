@@ -33,7 +33,7 @@ def plan(micro, seed):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('engine', choices=['torch','colossal','master','liger','accelerate'])
+    p.add_argument('engine', choices=['torch','colossal','master','liger','accelerate','deepspeed'])
     p.add_argument('--micro',type=int,choices=[1,2,4,8],default=8)
     p.add_argument('--warmup',type=int,default=8)
     p.add_argument('--measure',type=int,default=64)
@@ -49,7 +49,8 @@ def main():
     tok = PreTrainedTokenizerFast.from_pretrained(MODEL,local_files_only=True)
     tok.padding_side = 'right'
     collate = DataCollatorForSupervisedDataset(tok,max_length=4096,padding='longest')
-    native = a.engine!='colossal'
+    ds = a.engine=='deepspeed'
+    native = a.engine not in ('colossal','deepspeed')
     master = a.engine in ('master','liger')
     accelerator = None
     if a.engine=='accelerate':
@@ -61,7 +62,9 @@ def main():
         # Only substitute equivalent kernels. The masked CE is shared by all runs.
         apply_liger_kernel_to_llama(rope=True,rms_norm=True,swiglu=True,
                                    fused_linear_cross_entropy=False,cross_entropy=False)
-    if not native:
+    if ds:
+        import deepspeed
+    elif not native:
         import colossalai
         from colossalai.booster import Booster
         from colossalai.booster.plugin import LowLevelZeroPlugin
@@ -88,7 +91,14 @@ def main():
     optim = torch.optim.AdamW(params,lr=2e-5,betas=(.9,.95),weight_decay=.1,fused=True)
     if accelerator:
         model,optim = accelerator.prepare(model,optim)
-    if not native:
+    if ds:
+        config = dict(train_micro_batch_size_per_gpu=a.micro,
+                      gradient_accumulation_steps=32//a.micro,
+                      bf16={'enabled':True},zero_optimization={'stage':0},
+                      gradient_clipping=1.0,steps_per_print=10000)
+        model,optim,_,_ = deepspeed.initialize(model=model,optimizer=optim,config=config)
+        assert model.zero_optimization_stage()==0 and optim.fp32_groups[0][0].dtype==torch.float32
+    elif not native:
         model,optim,*_ = booster.boost(model=model,optimizer=optim)
     a.out.mkdir(parents=True,exist_ok=True)
     print(a,torch.cuda.get_device_name(),total,flush=True)
@@ -114,7 +124,7 @@ def main():
 
     report = dict(engine=a.engine,seed=a.seed,micro=a.micro,steps=stop,warmup=a.warmup,
                   device=torch.cuda.get_device_name(),torch=torch.__version__)
-    raw = model if native else model.unwrap()
+    raw = model if native else (model.module if ds else model.unwrap())
     if accelerator:
         raw = accelerator.unwrap_model(model)
     resume = a.out/'resume.pt'
@@ -166,15 +176,21 @@ def main():
                 examples+=sum(map(len,group))
             step=i+1
             factor=step/warm if step<=warm else .55+.45*math.cos(math.pi*(step-warm)/(total-warm))
-            for g in optim.param_groups:
+            for g in (model.basic_optimizer if ds else optim).param_groups:
                 g['lr']=2e-5*factor
             optim.zero_grad()
             if master:
                 model.zero_grad(set_to_none=True)
             value=0.
-            for batch in group:
+            for j,batch in enumerate(group):
+                if ds:
+                    # Long examples split some chunks. Group-level normalization
+                    # already accounts for actual target count and the tail batch.
+                    model.set_gradient_accumulation_boundary(j+1==len(group))
                 loss=compute(batch,mass)
-                if accelerator:
+                if ds:
+                    model.backward(loss,scale_wrt_gas=False)
+                elif accelerator:
                     accelerator.backward(loss)
                 elif native:
                     loss.backward()
@@ -191,7 +207,12 @@ def main():
                     raise FloatingPointError(step)
             elif native:
                 torch.nn.utils.clip_grad_norm_(params,1.,error_if_nonfinite=True)
-            optim.step()
+            if ds:
+                model.step()
+                if optim.overflow:
+                    raise FloatingPointError(step)
+            else:
+                optim.step()
             if master:
                 with torch.no_grad():
                     torch._foreach_copy_(working,params)

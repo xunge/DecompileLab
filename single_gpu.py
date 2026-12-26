@@ -31,13 +31,13 @@ def wait_idle(gpu):
 
 
 if __name__=='__main__':
-    if sys.argv[1] not in ('torch','colossal','master','liger','accelerate'):
+    if sys.argv[1] not in ('torch','colossal','master','liger','accelerate','deepspeed'):
         raise SystemExit('unknown base engine')
     uuid=wait_idle(os.environ.get('BASE_GPU','0'))
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,OMP_NUM_THREADS='8',
              TOKENIZERS_PARALLELISM='false',HF_HUB_OFFLINE='1')
     command=[sys.executable,'-u']
-    if sys.argv[1]=='colossal':
+    if sys.argv[1] in ('colossal','deepspeed'):
         command+=['-m','torch.distributed.run','--standalone','--nproc-per-node=1']
     command+=['base_gpu.py',*sys.argv[1:]]
     os.execve(sys.executable,command,env)
