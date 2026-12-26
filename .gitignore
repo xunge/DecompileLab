@@ -3,3 +3,4 @@ runs/
 *.tmp
 .venv/
 .venv-torch/
+.venv-extra/
