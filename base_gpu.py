@@ -15,8 +15,9 @@ from cache import load
 from train import MODEL, expand, objective
 
 
-def plan(micro, seed):
-    rows = list(load('base'))
+def plan(micro, seed, rows=None, token_cap=16384):
+    if rows is None:
+        rows = list(load('base'))
     rng = random.Random(seed)
     rng.shuffle(rows)
     rows.sort(key=lambda x: len(x[0]))
@@ -25,7 +26,7 @@ def plan(micro, seed):
     rng.shuffle(chunks)
     def split(group):
         for chunk in group:
-            width = min(micro, 16384 // len(chunk[-1][0]))
+            width = min(micro, token_cap // len(chunk[-1][0]))
             for i in range(0,len(chunk),width):
                 yield chunk[i:i+width]
     return [list(split(chunks[i:i+4])) for i in range(0,len(chunks),4)]
