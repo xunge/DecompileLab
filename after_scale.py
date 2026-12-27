@@ -59,7 +59,7 @@ def launch(gpu,key,script,args,log):
         return subprocess.call([sys.executable,'-u',script,*args],env=env,stdout=f,stderr=subprocess.STDOUT)
 
 
-def evaluate_all(keys):
+def evaluate_all(keys,gpus=('0','1')):
     jobs=queue.Queue()
     for k in keys:
         assert completed(k)
@@ -80,8 +80,8 @@ def evaluate_all(keys):
                 if rc or not scored(key):
                     raise RuntimeError((key,'eval',rc))
                 break
-    with ThreadPoolExecutor(2) as pool:
-        list(pool.map(worker,['0','1']))
+    with ThreadPoolExecutor(len(gpus)) as pool:
+        list(pool.map(worker,gpus))
     assert all(map(scored,keys))
 
 
