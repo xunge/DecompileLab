@@ -1,4 +1,4 @@
-"""Durable barriers: eight completed exports -> eight evals -> two full epochs -> two evals."""
+"""Evaluate the seven ready exports on GPU 1 while GPU 0 finishes Qwen 32B."""
 import fcntl
 import json
 import os
@@ -14,6 +14,8 @@ from scale_config import JOBS
 
 ROOT=Path('runs/scale')
 FIRST=('q32','q14','ds67','q7','q3','q15','ds13','q05')
+READY=('ds67','ds13','q05','q15','q3','q7','q14')
+assert set(READY)==set(FIRST)-{'q32'}
 LAST=('ds67-full','q7-full')
 assert set(FIRST)==set(JOBS)
 WIDTH={'ds13':24,'q05':24,'q15':24,'q3':16,'ds67':12,'q7':12,'q14':12,'q32':8}
@@ -122,18 +124,36 @@ def report(keys):
     (ROOT/'comparison.json').write_text(json.dumps(result,indent=2))
 
 
+def gpu1_lane():
+    # The first ds67 process predates this controller. Adopt its output in place.
+    while not scored('ds67') and subprocess.run(
+            ['tmux','has-session','-t','=early-eval'],capture_output=True).returncode==0:
+        time.sleep(5)
+    evaluate_all(READY,gpus=('1',))
+    report(READY)
+    stage('deepseek_full_on_gpu1')
+    train_one('1','ds67-full')
+
+
+def gpu0_lane():
+    while not completed('q32'):
+        time.sleep(30)
+    evaluate_all(('q32',),gpus=('0',))
+    while not all(map(scored,READY)):
+        time.sleep(15)
+    train_one('0','q7-full')
+
+
 def main():
     with (ROOT/'after.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        stage('waiting_for_eight_exports')
-        while not all(map(completed,FIRST)):
-            time.sleep(30)
-        stage('evaluating_eight')
-        evaluate_all(FIRST)
-        report(FIRST)
-        stage('full_training')
+        stage('evaluating_seven_on_gpu1')
         with ThreadPoolExecutor(2) as pool:
-            list(pool.map(train_one,['0','1'],LAST))
+            jobs=[pool.submit(fn) for fn in (gpu1_lane,gpu0_lane)]
+            for job in jobs:
+                job.result()
+        assert all(map(scored,FIRST))
+        report(FIRST)
         assert all(map(completed,LAST))
         stage('evaluating_both_full')
         evaluate_all(LAST)
