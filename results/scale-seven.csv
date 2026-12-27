@@ -1,0 +1,8 @@
+key,name,mode,status_all,status_O0,status_O1,status_O2,status_O3,status_pct,audited_all,audited_O0,audited_O1,audited_O2,audited_O3,audited_pct
+q14,Qwen2.5-Coder-14B,lora,294,108,64,59,63,44.82,294,108,64,59,63,44.82
+q3,Qwen2.5-Coder-3B-Instruct,full,249,98,49,49,53,37.96,246,98,49,48,51,37.5
+q15,Qwen2.5-Coder-1.5B-Instruct,full,230,99,45,43,43,35.06,230,99,45,43,43,35.06
+q7,Qwen2.5-Coder-7B-Instruct,lora,229,86,48,50,45,34.91,228,86,48,50,44,34.76
+ds13,deepseek-coder-1.3b-instruct,full,227,83,41,52,51,34.6,224,83,40,51,50,34.15
+ds67,deepseek-coder-6.7b-base,lora,203,78,39,45,41,30.95,203,78,39,45,41,30.95
+q05,Qwen2.5-Coder-0.5B-Instruct,full,127,55,28,21,23,19.36,126,55,28,21,22,19.21
