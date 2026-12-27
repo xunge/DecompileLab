@@ -1,7 +1,6 @@
 """Exact FP32 AdamW for a single GPU, staging a subset of moments from host RAM."""
 import fcntl
 import os
-from pathlib import Path
 import torch
 from torch.optim.adamw import adamw
 
@@ -46,14 +45,16 @@ class StagedAdam:
                 storage=state[:,sl]
                 if host:
                     buf=self.scratch[:,:weights.numel()]
-                    buf.copy_(storage,non_blocking=True)
+                    for j in (0,1):
+                        buf[j].copy_(storage[j],non_blocking=True)
                 else:
                     buf=storage
                 counter.fill_(self.number)
                 adamw([weights],[grad],[buf[0]],[buf[1]],[],[counter],fused=True,
                       amsgrad=False,beta1=.9,beta2=.95,lr=lr,weight_decay=.1,eps=1.e-8,maximize=False)
                 if host:
-                    storage.copy_(buf,non_blocking=True)
+                    for j in (0,1):
+                        storage[j].copy_(buf[j],non_blocking=True)
             p.copy_(m)
             p.grad=None
         self.number+=1
