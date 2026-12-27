@@ -12,7 +12,6 @@ from prepare import EVAL
 from scale_data import MODELS,ROOT
 from train import prompt
 
-BATCH={'ds13':24,'q05':24,'q15':24,'q3':16,'ds67':12,'q7':12,'q14':12,'q32':8}
 
 
 def model_and_tokenizer(out,meta):
