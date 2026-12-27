@@ -16,17 +16,29 @@ class StagedAdam:
         room=int(budget_gib*2**30)-8*sum(p.numel() for p in self.working)
         self.states=[]
         self.staged=[]
+        # Reuse fixed 256 MiB pinned arenas. Individual allocations can round
+        # to powers of two and would otherwise exceed physical RAM on two jobs.
+        arena=None
         for p in self.working:
             size=8*p.numel()
             host=size>room
             self.staged.append(host)
-            options=dict(device='cpu',pin_memory=pin) if host else dict(device=self.device)
-            self.states.append(torch.zeros((2,p.numel()),dtype=torch.float32,**options))
+            if host:
+                parts=[]
+                for start in range(0,p.numel(),block):
+                    n=min(block,p.numel()-start)
+                    if arena is None or arena.numel()<2*n:
+                        arena=torch.empty(max(block*4,2*n),dtype=torch.float32,pin_memory=pin)
+                    parts.append(arena[:2*n].view(2,n).zero_())
+                    arena=arena[2*n:]
+                self.states.append(parts)
+            else:
+                self.states.append(torch.zeros((2,p.numel()),device=self.device))
             if not host:
                 room-=size
         self.scratch=torch.empty((2,block),device=self.device,dtype=torch.float32)
         self.number=0
-        print('host GiB',sum(s.numel()*4 for s,h in zip(self.states,self.staged) if h)/2**30,flush=True)
+        print('host GiB',sum(p.numel()*8 for p,h in zip(self.working,self.staged) if h)/2**30,flush=True)
 
     @torch.no_grad()
     def step(self,lr):
@@ -42,7 +54,7 @@ class StagedAdam:
                 sl=slice(start,start+self.block)
                 grad=p.grad.view(-1)[sl].float().mul_(coeff)
                 weights=m.view(-1)[sl]
-                storage=state[:,sl]
+                storage=state[start//self.block] if host else state[:,sl]
                 if host:
                     buf=self.scratch[:,:weights.numel()]
                     for j in (0,1):
@@ -78,6 +90,19 @@ class StagedAdam:
         for p,m,s,old,st in zip(self.working,self.masters,self.states,data['masters'],data['states'],strict=True):
             m.copy_(old)
             p.copy_(m)
-            s.copy_(st)
+            # Resume even if the new memory budget moves moments between CPU and GPU.
+            if isinstance(s,list) and isinstance(st,list):
+                for dst,src in zip(s,st,strict=True):
+                    dst.copy_(src)
+            elif isinstance(s,list):
+                for i,dst in enumerate(s):
+                    dst.copy_(st[:,i*self.block:i*self.block+dst.size(1)])
+            elif isinstance(st,list):
+                start=0
+                for src in st:
+                    s[:,start:start+src.size(1)].copy_(src)
+                    start+=src.size(1)
+            else:
+                s.copy_(st)
         self.number=data['number']
         return data['progress']
