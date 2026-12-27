@@ -11,7 +11,7 @@ from base_gpu import plan
 from scale_train import loss_sum,setup
 from scale_data import ROOT,MODELS,samples
 from scale_config import JOBS
-from large_adam import StagedAdam
+from large_adam import StagedAdam,verify_cuda_update
 
 COUNTS={'ds67':6740512768,'q7':7615616512}
 
@@ -19,6 +19,7 @@ COUNTS={'ds67':6740512768,'q7':7615616512}
 def main(key,small):
     if torch.cuda.device_count()!=1:
         raise RuntimeError('one visible card required')
+    verify_cuda_update()
     torch.manual_seed(42)
     path=MODELS/JOBS[key][0]
     out=ROOT/(key+'-full')

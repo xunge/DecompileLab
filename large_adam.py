@@ -106,3 +106,21 @@ class StagedAdam:
                 s.copy_(st)
         self.number=data['number']
         return data['progress']
+
+
+def verify_cuda_update():
+    """Small live check of asynchronous host staging, counters and clipping."""
+    with torch.random.fork_rng(devices=[0]):
+        torch.manual_seed(42)
+        work=[torch.nn.Parameter(torch.randn((257,39),device='cuda',dtype=torch.bfloat16))]
+        ref=[torch.nn.Parameter(p.detach().float()) for p in work]
+        opt=torch.optim.AdamW(ref,lr=2e-5,betas=(.9,.95),weight_decay=.1,fused=True)
+        staged=StagedAdam(work,budget_gib=0,block=4096)
+        for _ in range(3):
+            work[0].grad=torch.randn_like(work[0])
+            ref[0].grad=work[0].grad.float()
+            torch.nn.utils.clip_grad_norm_(ref,1.)
+            opt.step()
+            staged.step(2e-5)
+            torch.testing.assert_close(ref[0],staged.masters[0],rtol=1e-6,atol=1e-7)
+        print('CUDA staged AdamW verified',flush=True)
