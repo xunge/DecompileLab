@@ -103,6 +103,9 @@ def main(intel=False):
             del running[gpu]
             print(time.ctime(),'finished',key,rc,flush=True)
             pending=summary(intel)
+            if intel and key in (INTEL,'q15') and rc==0:
+                from experiments.intel.compare import compare
+                compare()
             if key in pending:
                 if rc==42 and widths[key]>1:
                     widths[key]//=2
