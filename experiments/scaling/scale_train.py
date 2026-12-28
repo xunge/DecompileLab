@@ -54,7 +54,7 @@ def loss_sum(backbone,batch,pad):
     return torch.nn.functional.cross_entropy(logits.float(),ids.flatten()[idx],reduction='sum')
 
 
-def main(key,level,*,root=ROOT,data_path=DATA):
+def main(key,level,*,root=ROOT,data_path=DATA,planner=plan):
     assert torch.cuda.device_count()==1 and int(os.getenv('WORLD_SIZE','1'))==1
     torch.manual_seed(42)
     name=JOBS[key][0]
@@ -65,7 +65,7 @@ def main(key,level,*,root=ROOT,data_path=DATA):
     out.mkdir(parents=True,exist_ok=True)
     tok=PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
     rows=list(samples(qwen,tok.eos_token_id,data_path=data_path))
-    groups=plan(micro,42,rows,cap)
+    groups=planner(micro,42,rows,cap)
     total=len(groups)
     nt=sum(len(x) for x,_ in rows)
     target=sum(len(w) for _,w in rows)
