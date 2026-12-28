@@ -35,12 +35,12 @@
 
 ```bash
 # 在已具备训练数据、缓存、上游 loader 和三个虚拟环境的工作区执行
-python3 full_compare.py --gpu 0 --jobs colossal master torch deepspeed
-python3 full_compare.py --gpu 1 --jobs liger accelerate
+python3 -m experiments.frameworks.full_compare --gpu 0 --jobs colossal master torch deepspeed
+python3 -m experiments.frameworks.full_compare --gpu 1 --jobs liger accelerate
 sha256sum -c results/base-full.sha256
 # 需要重新审计和汇总时执行
-python3 audit.py
-python3 report_full.py
+python3 -m experiments.frameworks.audit
+python3 -m experiments.frameworks.report_full
 ```
 
 三个环境的依赖分别锁定在 requirements-gpu.txt、requirements-native.txt 和 requirements-extra.txt。创建环境时使用 Python 3.12 和 uv pip install -r 对应文件。

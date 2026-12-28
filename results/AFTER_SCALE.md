@@ -1,6 +1,6 @@
 # 八模型评测与 6.7B、7B 全量对照
 
-控制进程在 tmux 会话 `after-scale` 中运行。它在本机读取导出结果，独立于聊天窗口。入口为 `.venv-extra/bin/python -u after_scale.py`，工作目录为 decompile。通过进程锁排除重复执行。
+以下为历史并行调度方案。当前推荐使用 [README](../README.md) 中的串行全量训练命令。原控制进程在 tmux 会话 `after-scale` 中运行。它在本机读取导出结果，独立于聊天窗口。入口为 `.venv-extra/bin/python -u -m experiments.full_tuning.after_scale`，工作目录为 decompile。通过进程锁排除重复执行。
 
 1. GPU 1 先评测 ds67、ds13、q05、q15、q3、q7、q14。首个 ds67 由 early-eval 启动，after-scale 复用其结果。后续跳过已完成的评测。
 2. 七份结果均覆盖 656 条后，写入 runs/scale/comparison.json，GPU 1 随即排入 ds67-full，不等 q32。

@@ -1,96 +1,222 @@
-# ExeBench 汇编到 C 的单卡实验
+# ExeBench 汇编到 C 的微调实验
 
-[八模型单轮训练设计、预计耗时和进度入口](results/SCALE.md)
+本项目用 ExeBench 构建汇编与 C 函数对，比较训练框架、模型规模和微调方式，在 GCC HumanEval-Decompile 上评测。每个训练任务只使用一张卡。
 
-本项目已完成六组全量实验。[完整训练与 HumanEval 评测报告](results/FULL.md) 包含各优化级别通过数、复测、显存、耗时和复现入口。单轮训练推荐 Liger + Master。以下短测仅覆盖早期三个方案。
+**2026-12-28 结果快照**　已完成 6 组框架对比和 9 组模型评测。Qwen2.5-Coder-32B LoRA 首次通过 312/656，DeepSeek-Coder-6.7B-Base 全量通过 311/656，两者只差 1 条。DeepSeek 6.7B 全量比同模型 LoRA 多通过 108 条，提升 **16.46 个百分点**。单种子结果不足以判断一条样本的差距是否稳定。
 
-## GPU 0 上的 base 短测结果
+[评测汇总](#评测汇总) · [环境与数据](#环境与数据) · [执行命令](#执行命令) · [进度与恢复](#进度与恢复)
 
-推荐 `master`，即常驻 BF16 工作权重、FP32 主权重的原生 PyTorch。两轮合计比 ColossalAI ZeRO-2 快 5.35%，峰值分配显存少 7.55 GiB。常规 AMP 在这项测试中最慢。结论仅适用于下述单卡配置。
+## 目录
 
-| 实现 | 种子 42 token/s | 种子 43 token/s | 合并 token/s | 峰值 GiB | 验证交叉熵均值 |
+| 实验 | 代码和测试 | 本地输出 |
+| --- | --- | --- |
+| A · 1.3B Base 短测与六框架单轮对比 | [experiments/frameworks](experiments/frameworks) | `runs/<引擎><种子>/`、`runs/full/<引擎>/` |
+| B · 八模型 Liger + Master | [experiments/scaling](experiments/scaling) | `runs/scale/<ID>/` |
+| C · 6.7B 与 7B 全量对照、跨模型汇总 | [experiments/full_tuning](experiments/full_tuning) | `runs/scale/{ds67-full,q7-full}/` |
+| D · 函数改名与损失加权消融 | [experiments/ablation](experiments/ablation) | `runs/{base,alias,evidence,both}/` |
+
+根目录的 [prepare.py](prepare.py)、[parquet_local.py](parquet_local.py)、[cache.py](cache.py)、[evaluate.py](evaluate.py) 和 [single_gpu.py](single_gpu.py) 负责共享数据、缓存、评测沙箱和单卡调度。训练代码复用 D 的提示与编码、A 的分批逻辑及 B 的模型加载与损失。根目录另保留 `large_train.py` 和 `scale_eval.py` 两个兼容入口，供迁移前启动的调度进程使用。权重、缓存与日志在 Git 忽略的 `runs/`，小型统计和逐题状态在 [results](results)。
+
+## 评测汇总
+
+每个优化级别各 164 题，O0–O3 列为首次通过数。贪心解码最多生成 1,024 个 token，在沙箱内用 GCC 编译并执行测试。**Pass@1** 为首次通过数除以 656。**复核** 要求首次通过的程序另行连续通过三次带 main 返回标记的测试，排除提前退出等情况。未完成的指标统一写作 **—**，不计入排名。参考实现自检和 CPU 单步检查均不计为模型成绩。
+
+### A · DeepSeek-Coder-1.3B-Base
+
+| 引擎 ID | 方案 | O0 | O1 | O2 | O3 | 首次 | Pass@1 | 复核 | 分钟 | token/s | 峰值 GiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| liger | Liger + Master | 82 | 44 | 43 | 43 | 212 | 32.32% | 209 | 103.68 | 22,904 | 46.41 |
+| torch | PyTorch AMP | 86 | 41 | 43 | 41 | 211 | 32.16% | 207 | 117.97 | 20,128 | 66.63 |
+| master | PyTorch Master | 85 | 43 | 48 | 34 | 210 | 32.01% | 207 | 104.90 | 22,636 | 56.63 |
+| accelerate | Accelerate | 85 | 41 | 40 | 43 | 209 | 31.86% | 204 | 120.87 | 19,645 | 68.63 |
+| colossal | ColossalAI ZeRO-2 | 84 | 35 | 43 | 41 | 203 | 30.95% | 199 | 118.19 | 20,092 | 64.24 |
+| deepspeed | DeepSpeed Stage 0 | 82 | 36 | 39 | 44 | 201 | 30.64% | 197 | 116.51 | 20,380 | 56.68 |
+
+后续默认使用 Liger Kernel + BF16 工作权重 + FP32 主权重。它在本轮吞吐量最高、峰值显存最低，与其他框架的分差置信区间均覆盖零。详见[配对统计与配置](results/FULL.md)和[逐题记录](results/base-full-cases.csv)。
+
+早期短测仅比较速度。每个种子跑 72 步，前 8 步不计时，后 64 步计时。两轮合并吞吐按总 token 数除以总时间计算。
+
+| 引擎 | 种子 42 token/s | 种子 43 token/s | 合并 token/s | 峰值 GiB | 验证交叉熵均值 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| PyTorch AMP | 21,635 | 21,403 | 21,519 | 66.60 | 0.564390 |
-| ColossalAI ZeRO-2 | 23,078 | 23,217 | 23,147 | 64.19 | 0.564292 |
-| PyTorch master | 24,373 | 24,399 | 24,386 | 56.65 | 0.564308 |
+| torch | 21,635 | 21,403 | 21,519 | 66.60 | 0.564390 |
+| colossal | 23,078 | 23,217 | 23,147 | 64.19 | 0.564292 |
+| master | 24,373 | 24,399 | 24,386 | 56.65 | 0.564308 |
 
-设备为 RTX PRO 6000 Blackwell，逻辑编号 0，物理 UUID 为 GPU-c2c40390-c445-a3fd-5b65-1067cfe4e3bc。六次任务串行，顺序为 torch42、colossal42、colossal43、torch43、master42、master43。每次从原始权重启动，按完整一轮的学习率计划训练前 72 步。前 8 步预热，后 64 步同步计时。每步 32 个样本，每个微批最多 8 个样本、16,384 个含填充 token。合并吞吐用两轮非填充 token 总数 2,796,175 除以总计时，包含数据整理、前向、反向和参数更新。显存为计时区间 PyTorch 峰值分配量。两轮各自保留接下来的 256 条样本计算目标 token 交叉熵，再对两轮取均值。该指标只反映短期训练，无法区分 HumanEval 表现。短测未执行完整一轮或保存权重。
+[短测统计](results/base-gpu0.json) · [逐步损失](results/base-steps.csv)
 
-[实测汇总](results/base-gpu0.json) · [逐步损失](results/base-steps.csv)
+### B、C · 八模型与两组全量对照
 
-## 只验证 base 的单卡入口
+| ID | 模型 | 方式 | O0 | O1 | O2 | O3 | 首次 | Pass@1 | 复核 | 复核率 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| q32 | Qwen2.5-Coder-32B | LoRA | 111 | 68 | 65 | 68 | 312 | 47.56% | 311 | 47.41% |
+| ds67-full | DeepSeek-Coder-6.7B-Base | 全量 | 108 | 64 | 71 | 68 | 311 | 47.41% | 310 | 47.26% |
+| q14 | Qwen2.5-Coder-14B | LoRA | 108 | 64 | 59 | 63 | 294 | 44.82% | 294 | 44.82% |
+| q3 | Qwen2.5-Coder-3B-Instruct | 全量 | 98 | 49 | 49 | 53 | 249 | 37.96% | 246 | 37.50% |
+| q15 | Qwen2.5-Coder-1.5B-Instruct | 全量 | 99 | 45 | 43 | 43 | 230 | 35.06% | 230 | 35.06% |
+| q7 | Qwen2.5-Coder-7B-Instruct | LoRA | 86 | 48 | 50 | 45 | 229 | 34.91% | 228 | 34.76% |
+| ds13 | DeepSeek-Coder-1.3B-Instruct | 全量 | 83 | 41 | 52 | 51 | 227 | 34.60% | 224 | 34.15% |
+| ds67 | DeepSeek-Coder-6.7B-Base | LoRA | 78 | 39 | 45 | 41 | 203 | 30.95% | 203 | 30.95% |
+| q05 | Qwen2.5-Coder-0.5B-Instruct | 全量 | 55 | 28 | 21 | 23 | 127 | 19.36% | 126 | 19.21% |
+| q7-full | Qwen2.5-Coder-7B-Instruct | 全量训练中 | — | — | — | — | — | — | — | — |
 
-当前工程在 `.venv` 中使用 Python 3.12、PyTorch 2.8.0+cu128、ColossalAI 0.6.0、Transformers 5.17.0。工作目录为仓库根目录。当前机器已经安装环境、检出上游并做好缓存。复现时先激活环境。
+[已评模型 CSV](results/scale-current.csv) · [656 条逐题状态](results/scale-current-cases.csv) · [八模型配置](results/SCALE.md) · [全量训练与评测细节](results/AFTER_SCALE.md)。旧版 `scale-seven*.csv` 保留为首批七模型快照。
+
+### D · 1.3B Base 消融
+
+| 变体 | 函数名 | 目标损失 | 验证进度 | Pass@1 | 复核 |
+| --- | --- | --- | --- | ---: | ---: |
+| base | 原名 | 标准交叉熵 | CPU 单步 | — | — |
+| alias | 同步改名 | 标准交叉熵 | 缓存与编码检查 | — | — |
+| evidence | 原名 | 加权 | 缓存与编码检查 | — | — |
+| both | 同步改名 | 加权 | CPU 单步 | — | — |
+
+D 使用独立的 ColossalAI 训练循环，微批 2、累积 16。A 的框架分数不能填入 D 的对照行。alias 仅在无冲突且符合条件时将汇编与源码中的函数名统一为 func0。evidence 将类型、运算符、控制流及数字等 token 权重设为 1.6，并按可见指令和目标长度降低信息不足样本的权重。
+
+## 环境与数据
+
+以下 Bash 命令均在仓库根目录运行。当前工作区已具备环境和数据。**已有产物时直接查看进度或汇总，训练期间不要重建缓存或重复启动队列。**
 
 ```bash
-source .venv/bin/activate
-python -m unittest -q
-sha256sum -c SHA256SUMS
-export BASE_GPU=0
-for seed in 42 43; do
-    for engine in torch colossal master; do
-        python single_gpu.py "$engine" --seed "$seed" --out "runs/$engine$seed" || exit 1
-    done
-done
-python compare_base.py
+cd /home/jiang/projects/codex/1225/decompile
+python3 -m experiments.scaling.scale_status
+cat results/scale-current.csv
 ```
 
-`single_gpu.py` 等待 GPU 连续 30 秒没有计算进程，显存低于 512 MiB 且利用率不超过 2%，然后按 UUID 只暴露这张卡。所有配置均为 base 全参数训练。torch 使用常规 PyTorch AMP，colossal 使用 ColossalAI Booster 的 ZeRO-2 插件，master 使用原生 PyTorch BF16 工作权重和 FP32 主权重。默认只做短测，指定 `--epoch` 时训练完整一轮并将模型保存在 `--out` 下。短测不会保存权重。独立训练循环复用 LLM4Decompile 的 DataCollatorForSupervisedDataset，使用相同的 SDPA、目标 token 损失和 fused AdamW。
+### 新工作区安装
 
-新建环境和检出上游的命令如下。GPU 依赖锁定文件适用于 Linux x86-64、Python 3.12。
+使用 Linux x86-64、Python 3.12、支持 BF16 的 NVIDIA GPU、GCC、objdump、bubblewrap、libseccomp 和 prlimit。需要本机的模型、训练数据及评测文件，路径见 [prepare.py](prepare.py) 与 [模型配置](experiments/scaling/scale_config.py)。
 
 ```bash
+mkdir -p runs
 python3.12 -m venv .venv
-.venv/bin/pip install uv
-.venv/bin/uv pip install -r requirements-gpu.txt
+python3.12 -m venv .venv-torch
+python3.12 -m venv .venv-extra
+.venv/bin/python -m pip install uv
+.venv/bin/uv pip install --python .venv/bin/python -r requirements-gpu.txt
+.venv/bin/uv pip install --python .venv-torch/bin/python -r requirements-native.txt
+.venv/bin/uv pip install --python .venv-extra/bin/python -r requirements-scale.txt
 git clone --filter=blob:none --sparse https://github.com/albertan017/LLM4Decompile runs/upstream
 git -C runs/upstream sparse-checkout set train/colossalai_llm4decompile
 git -C runs/upstream checkout 85b364bf093eb2ee4f3687cfe38a203fca89f23e
 ```
 
-## 数据制备与历史实验设计
+`.venv` 用于 ColossalAI、历史短测和 A 的统一评测，`.venv-torch` 用于 A 的 PyTorch 单轮实验，`.venv-extra` 用于 Liger、Accelerate、DeepSpeed 和 B、C。只复现 A 时可将最后一个依赖文件换为 `requirements-extra.txt`，它是扩展到八模型之前的版本。
 
-数据、模型和评测路径见 [prepare.py](prepare.py)。以下为数据制备命令。已有缓存时无需执行。
+### 数据制备和自检
 
-需要 Linux x86-64、Python 3.10+、GCC、objdump、bubblewrap、libseccomp、prlimit。读取本地分片优先使用 PyArrow，离线后备仅支持本批文件的 Zstd V1 平坦字符串列。训练需要支持所用 GPU 的 CUDA PyTorch、Transformers、datasets、ColossalAI。显卡应能使用 BF16。
-
-```bash
-mkdir -p runs
-python3 prepare.py >runs/prepare.log 2>&1
-python3 cache.py
-python3 -m unittest -v
-python3 evaluate.py --self-test
-```
-
-已有 runs/pairs.jsonl 时跳过制备。请勿与正在写 runs/pairs.tmp 的进程重复启动制备。旧脚本 schedule.py 会使用两张卡并运行其他实验，本次单卡验证不使用该入口。
-
-## 数据与实验
-
-- 原始 178 片共 885,074 条。使用函数体去注释、变量标识符按出现顺序编号后的哈希去重，并排除与评测参考实现同哈希的函数。这是近似去重，可能过度合并，无法保证排除所有语义近似样本。参考实现只用于去重和测试工具自检。
-- 每个候选函数独立编译，按哈希在 GCC O0 到 O3 中固定选一个。使用通用标准库头文件，跳过无法独立编译、内联汇编和含预处理指令等样本。objdump 取目标函数，省略指令字节、行首地址和空白，保留指令、跳转目标、立即数、注释和重定位。训练用目标文件与评测用已链接程序仍有地址和外部调用符号的差异。
-- 原名和改名后都不超过 4096 token 才入选。训练只对源代码和 EOS 计算因果交叉熵。按长度分批后打乱，单轮全参数，微批 2，累积 16，末尾不足一组之处按实际权重归一。AdamW 峰值学习率 2e-5，预热 3%，余弦衰减，梯度裁剪 1.0。
-- base 使用原始函数名和标准损失。alias 在函数名只出现一次且无冲突时同步将汇编符号和 C 函数名改成 func0，减少对有语义函数名的依赖。evidence 给类型、运算符、控制流和数值所在 token 加权 1.6 倍，用 max(0.2,min(1,6×(有效指令行数+2)/目标 token 数)) 降低优化后可见信息较少的样本权重。both 同时启用两项。上述系数为初始假设，长源码也可能是有价值的复杂算法，需按优化级别比较。
-- 评测读取本地 GCC HumanEval-Decompile，164 题各四个优化级别。每条贪心生成最多 1024 个新 token，附固定标准库头和测试程序，在隔离环境中编译运行。报告每级通过率和全部 656 条通过率。与其他实现比较前需对齐编译选项、头文件和生成设置。自检用参考源码，不能作为模型结果。
-
-## 本次离线验证
+- 训练集为 `/home/jiang/share/dataset/train_real_compilable/`，模型根目录为 `/home/jiang/share/model/`。
+- 评测文件为 `/home/jiang/share/project/jiang/DecIR/decompile-eval/decompile-eval-executable-gcc-obj.json`。
+- 原始 885,074 条经近似去重、过滤后剩 414,390 条候选，独立编译成功 216,985 条。按两种命名共同的 4,096 token 上限保留 213,642 条。去重会排除与评测参考实现同哈希的函数，仍可能存在语义近似样本。
+- 每条函数按哈希选择 GCC O0–O3 之一。省略行首地址、机器码字节和多余空白，保留指令、跳转目标、立即数、注释与重定位。仅监督源码与 EOS。DeepSeek 原名缓存共 142,474,583 token，Qwen 重分词后共 118,614,175 token。
 
 ```bash
-python3 prepare.py --limit 4096 --out runs/pilot.jsonl
-python3 train.py --cpu-smoke --pairs runs/pilot.jsonl
-python3 train.py --cpu-smoke --pairs runs/pilot.jsonl --variant both
+.venv/bin/python prepare.py
+.venv/bin/python cache.py
+.venv-extra/bin/python -m experiments.scaling.scale_data
+sha256sum -c SHA256SUMS
+.venv/bin/python evaluate.py --self-test
+CUDA_VISIBLE_DEVICES="" .venv-extra/bin/python -m unittest -v
 ```
 
-4,096 个候选编译出 2,173 对，其中 2,139 对在两种命名下均可完整输入。CPU 仅对第一个样本做一次 FP32 全参数 AdamW 更新，检查全部参数有梯度且输出层权重改变，不保存检查点。自检 164/164 通过。此项自检不代表模型 pass@1。
+## 执行命令
 
-## 全量数据结果
+单轮实验默认种子 42、有效批量 32、6,677 次更新，最后一组 10 条。A–C 使用 AdamW，峰值学习率 2e-5，预热 200 步，余弦衰减至 2e-6，梯度裁剪 1.0。调度入口等待指定显卡连续空闲 30 秒。下列命令按实验选用，已有结果的目录如需独立重跑，请另建工作区。
 
-本次制备已完成。可在仓库根目录执行 `sha256sum -c SHA256SUMS` 校验本机的 runs/ 产物。原始数据和二进制缓存不纳入 Git。缓存元数据保存在 runs/tokens.json。改动 train.py、prepare.py、分词器或重新生成数据后，执行 `python3 cache.py` 重建。
+### A · 短测与六框架
 
-414,390 个去重过滤后的候选中有 216,985 个编译配对成功。两个版本取共同长度上限后保留 213,642 个，每组 6,677 次优化器更新。各级别 O0、O1、O2、O3 分别为 53,558、53,436、53,658、52,990。改名组实际改名 204,525 条。原名下有 56,555 条样本的置信权重小于 1。
+```bash
+# 短测，按原始顺序在 GPU 0 上串行执行
+for job in torch42 colossal42 colossal43 torch43 master42 master43; do
+    BASE_GPU=0 .venv/bin/python single_gpu.py "${job%??}" --seed "${job: -2}" --out "runs/$job" || break
+done
+python3 -m experiments.frameworks.compare_base
 
-| 实验 | 输入及目标 token | 目标 token 含 EOS |
-| --- | ---: | ---: |
-| base、evidence | 142,474,583 | 29,292,937 |
-| alias、both | 138,815,482 | 28,823,077 |
+# 两组可分别在两个终端执行，每个引擎训练完成后自动评测
+python3 -m experiments.frameworks.full_compare --gpu 0 --jobs colossal master torch deepspeed
+python3 -m experiments.frameworks.full_compare --gpu 1 --jobs liger accelerate
 
-四种配置的缓存都已完整读回，核对长度、起止标记和 token 总数，并抽查标签和权重。CPU 验证使用本机已有的 PyTorch 2.8.0+cpu 和 Transformers 4.55.4。
+# 六组完成后汇总。audit 和 report_full 会更新复核记录与统计文件
+python3 -m experiments.frameworks.full_compare --summary-only --jobs colossal master torch deepspeed liger accelerate
+python3 -m experiments.frameworks.audit
+python3 -m experiments.frameworks.report_full
+sha256sum -c results/base-full.sha256
+```
+
+只跑某个框架时仅在 `--jobs` 后保留该引擎 ID。调度器自动选择解释器，复用已有的 `metrics.json` 和 `scores.json`。单独重新生成预测会覆盖原预测，下面以 Liger 为例，先确认 GPU 空闲，之后重新执行复核和汇总。
+
+```bash
+CUDA_VISIBLE_DEVICES="$(python3 -c 'from single_gpu import wait_idle; print(wait_idle("1"))')" .venv/bin/python evaluate.py --model runs/full/liger
+python3 -m experiments.frameworks.audit liger
+python3 -m experiments.frameworks.report_full
+```
+
+### B · 八模型
+
+两个队列通过文件锁分配模型，可分别在两个终端运行。单卡复现只需启动其中一个队列，它也会遍历全部八个模型。训练结束后执行评测。
+
+```bash
+.venv-extra/bin/python -u -m experiments.scaling.scale_queue 0
+.venv-extra/bin/python -u -m experiments.scaling.scale_queue 1
+.venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 1 ds13 q05 q15 q3 ds67 q7 q14 q32
+python3 -m experiments.full_tuning.export_scale
+```
+
+单模型示例使用 q7，替换为表中的 B 组任意 ID 即可。以下独立入口与队列二选一。初始配置和显存不足时的回退顺序见 [scale_config.py](experiments/scaling/scale_config.py)。LoRA 使用 rank 32、alpha 64、dropout 0，覆盖注意力与 MLP 的七类投影。本轮没有使用 QLoRA。
+
+```bash
+.venv-extra/bin/python -m experiments.scaling.scale_queue 0 --only q7
+.venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 1 q7
+```
+
+### C · 全量对照
+
+两组均从原始权重开始，梯度检查点开启，微批上限 4，微批 token 上限 4,096，部分 AdamW 状态放在主机内存。两组并发期间曾有进程被杀，当前机器建议按以下顺序串行执行。任一模型导出后即可单独评测。
+
+```bash
+.venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 1 ds67-full
+.venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 1 ds67-full
+.venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 0 q7-full
+.venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 0 q7-full
+
+# 随时导出已完整评测的模型。十组齐全后再生成全量与 LoRA 的配对比较
+python3 -m experiments.full_tuning.export_scale
+python3 -m experiments.full_tuning.after_scale report
+```
+
+`export_scale` 校验每组 656 个题目与优化级别组合及分项统计，更新 `results/scale-current*.csv`。README 为人工记录的日期快照。完整配对结果写入 `runs/scale/comparison.json`。历史并行调度命令为 `.venv-extra/bin/python -u -m experiments.full_tuning.after_scale`，仅用于 B 的前七个模型已导出且 q32 已排入队列时，勿与上述分步命令同时运行。
+
+### D · 消融与 CPU 检查
+
+```bash
+.venv/bin/python prepare.py --limit 4096 --out runs/pilot.jsonl
+.venv/bin/python -m experiments.ablation.train --cpu-smoke --pairs runs/pilot.jsonl --variant base
+.venv/bin/python -m experiments.ablation.train --cpu-smoke --pairs runs/pilot.jsonl --variant both
+
+# 执行四组单卡训练和评测，自动调度两张卡
+export COLOSSAL_FRAME="$PWD/runs/upstream/train/colossalai_llm4decompile"
+.venv/bin/python -m experiments.ablation.schedule
+```
+
+只运行单个变体时，可用以下命令代替四组调度。替换 `variant` 为 base、alias、evidence 或 both。
+
+```bash
+variant=alias
+export COLOSSAL_FRAME="$PWD/runs/upstream/train/colossalai_llm4decompile"
+gpu=$(python3 -c 'from single_gpu import wait_idle; print(wait_idle("0"))')
+CUDA_VISIBLE_DEVICES="$gpu" .venv/bin/python -m torch.distributed.run --standalone --nproc-per-node=1 --module experiments.ablation.train --variant "$variant" &&
+CUDA_VISIBLE_DEVICES="$gpu" .venv/bin/python evaluate.py --model "runs/$variant"
+```
+
+## 进度与恢复
+
+```bash
+nvidia-smi
+python3 -m experiments.scaling.scale_status
+tail -n 3 runs/scale/q7-full/full.jsonl
+tail -n 5 runs/scale/recovery.log
+cat runs/scale/ds67-full/scores.json
+```
+
+- A 的全量权重位于 `runs/full/<引擎>/model.safetensors`。B、C 在 `runs/scale/<ID>/final/` 保存完整权重或适配器。加载适配器时仍需原模型。
+- B、C 的 `config-run.json` 记录实际参数，`done.json` 标记导出完成，`predictions.jsonl` 和 `scores.json` 记录逐题预测和分数。以各模型文件为准，旧调度器的 `stage` 只反映部分阶段。
+- 训练中断后先确认旧任务已退出，再重新执行对应调度命令。A 的单轮训练及 B、C 每 1,500 步写恢复点。写盘时 GPU 可能空闲，等待临时文件原子替换后才有新检查点。没有检查点时从原模型开始。不要删除运行中的锁或临时文件。

@@ -30,6 +30,6 @@ GPU 0 在 ds13 后优先 q32，GPU 1 在 q05 后优先 q15、q3、ds67、q7、q1
 
 ## 监控与文件
 
-项目根目录执行 `python3 scale_status.py` 查看实时进度。首批预热、检查点写盘期间 ETA 波动较大。日志在 runs/scale/gpu0.log、gpu1.log 和各 ID 子目录的 train.log。实际配置为 config-run.json，逐步日志为 full.jsonl、lora.jsonl 或 qlora.jsonl。每 1,500 步原子替换恢复文件。done.json 表示训练及最终导出已完成。全量任务保存 Hugging Face 权重到 final/，LoRA 和 QLoRA 保存适配器与分词器，推理时需对应本地原模型。该队列只执行训练，不自动进行 HumanEval。
+项目根目录执行 `python3 -m experiments.scaling.scale_status` 查看实时进度。首批预热、检查点写盘期间 ETA 波动较大。日志在 runs/scale/gpu0.log、gpu1.log 和各 ID 子目录的 train.log。实际配置为 config-run.json，逐步日志为 full.jsonl、lora.jsonl 或 qlora.jsonl。每 1,500 步原子替换恢复文件。done.json 表示训练及最终导出已完成。全量任务保存 Hugging Face 权重到 final/，LoRA 和 QLoRA 保存适配器与分词器，推理时需对应本地原模型。该队列只执行训练，不自动进行 HumanEval。
 
-当前使用 Python 3.12、.venv-extra、PyTorch 2.16.0+cu132，完整依赖见 requirements-scale.txt。首次准备 Qwen 缓存使用 `.venv-extra/bin/python scale_data.py`，不可在队列运行期间重建。持久会话名为 scale-0 和 scale-1。若工作机重启，在仓库根目录分别执行 `.venv-extra/bin/python scale_queue.py 0` 和 `.venv-extra/bin/python scale_queue.py 1` 可继续，已完成模型自动跳过。切勿删除运行中的锁文件。
+原始运行使用 Python 3.12、.venv-extra、PyTorch 2.16.0+cu132，完整依赖见 requirements-scale.txt。首次准备 Qwen 缓存使用 `.venv-extra/bin/python -m experiments.scaling.scale_data`，不可在队列运行期间重建。当时的持久会话名为 scale-0 和 scale-1。若工作机重启，在仓库根目录分别执行 `.venv-extra/bin/python -m experiments.scaling.scale_queue 0` 和 `.venv-extra/bin/python -m experiments.scaling.scale_queue 1` 可继续，已完成模型自动跳过。切勿删除运行中的锁文件。
