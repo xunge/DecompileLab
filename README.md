@@ -245,3 +245,45 @@ cat runs/local_gcc/comparison.csv
 ```
 
 表中 official_pass、local_pass、local_audited 为 656 条中的通过数，delta_pp 为本机首次通过率减官方首次通过率的百分点差。各优化级别分母均为 164。空白表示暂无成绩。中断后保留目录并重启队列即可跳过完整结果、续评部分预测。
+
+## F · Qwen2.5-Coder-1.5B-Instruct 汇编语法对照
+
+用实验 B 的 q15 全量模型作 AT&T 基线。Intel 从同一份原始 Instruct 权重开始，保留原函数、GCC 参数、优化等级和 Qwen 目标 token，反汇编时增加 `-M intel`。训练前逐条核对目标并沿用 AT&T 的每步样本分组。若填充后超过 16,384 token，仅拆分微批。两组均为 Liger + Master 全量微调 1 epoch，学习率 2e-5，种子 42，最大长度 4,096，有效批量 32，微批最多 8 条。
+
+| ExeBench 函数 test_ptr，O3 | AT&T | Intel |
+| --- | --- | --- |
+| 函数名 | `<test_ptr>:` | `<test_ptr>:` |
+| 入口 | `endbr64` | `endbr64` |
+| 读取第二个指针 | `mov (%rsi),%eax` | `mov eax,DWORD PTR [rsi]` |
+| 累加第一个指针指向的值 | `add (%rdi),%eax` | `add eax,DWORD PTR [rdi]` |
+| 返回 | `ret` | `ret` |
+
+在根目录执行。先完成 A、B 的数据准备及 E 的本机 AT&T 评测集生成。已有数据时无需重建。
+
+```bash
+python3 -m experiments.intel.build
+RAYON_NUM_THREADS=8 .venv-extra/bin/python -m experiments.intel.tokenize_data
+python3 -m experiments.intel.benchmark
+# 与 E 共用一个后台会话。恢复时用此命令替代 E 的启动命令
+tmux new-session -d -s local-gcc-eval 'python3 -u -m experiments.local_gcc.queue --intel >>runs/local_gcc/queue.log 2>&1; echo $? >runs/local_gcc/queue.exit'
+tail -n 5 runs/local_gcc/queue.log
+cat runs/intel/qwen.json
+tail -n 2 runs/intel/q15/full.jsonl
+python3 -m experiments.intel.compare
+```
+
+若仅单独执行 Intel 训练和评测，确认没有其他调度器正在使用该卡，再执行以下命令。训练入口会自动恢复最近的检查点，跳过已完成的阶段。
+
+```bash
+gpu=$(python3 -c 'from single_gpu import wait_idle; print(wait_idle("0"))') &&
+CUDA_VISIBLE_DEVICES="$gpu" HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=8 PYTORCH_ALLOC_CONF=expandable_segments:True .venv-extra/bin/python -u -m experiments.intel.train
+```
+
+[训练集生成](experiments/intel/build.py) · [标签与缓存对齐](experiments/intel/tokenize_data.py) · [训练和评测](experiments/intel/train.py) · [配对比较](experiments/intel/compare.py)
+
+训练样本保存在 `runs/intel/intel.jsonl`，训练实际读取 `runs/intel/qwen.bin`。两组分别用本机 GCC 构建的对应语法评测 164 题 × 4 个优化等级。比较 `runs/local_gcc/q15/` 与 `runs/intel/q15/` 的逐题输出，结果写入 `runs/intel/comparison.json`。正差值代表 Intel 更高。置信区间按题号成组重采样 10,000 次，不包含随机种子波动。原版汇编的 35.06% 仅作历史参考。
+
+| 输入语法 | 本机 GCC 首次通过率 | 复核率 |
+| --- | ---: | ---: |
+| AT&T | — | — |
+| Intel | — | — |
