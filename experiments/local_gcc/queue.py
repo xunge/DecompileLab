@@ -1,4 +1,5 @@
 """Dispatch one local-GCC evaluation per idle card; leave original scores intact."""
+import argparse
 import csv
 import fcntl
 import hashlib
@@ -17,13 +18,19 @@ BASE = ENGINES+EXTRA
 KEYS = ('liger',)+FIRST+FULL_KEYS+tuple(k for k in BASE if k!='liger')
 
 
+INTEL='q15-intel'
+INTEL_ROOT=Path('runs/intel')
+
+
 def ready(key):
+    if key==INTEL:
+        return all((INTEL_ROOT/f).is_file() for f in ('qwen.json','qwen.bin','benchmark.json'))
     if key in BASE:
         return (Path('runs/full')/key/'model.safetensors').is_file()
     return completed(key)
 
 
-def summary():
+def summary(intel=False):
     pending=[]
     tmp=ROOT/'comparison.tmp'
     with tmp.open('w') as stream:
@@ -49,31 +56,43 @@ def summary():
                              round(100*(after-before)/656,2) if before is not None else '',
                              *(raw[k].get('pass',0) for k in levels)])
     tmp.replace(ROOT/'comparison.csv')
+    if intel:
+        if 'q15' in pending:
+            pending.remove('q15')
+            pending.insert(0,'q15')
+        if not (INTEL_ROOT/'q15/scores.json').exists():
+            pending.insert(0,INTEL)
     return pending
 
 
 def launch(key,uuid,width):
-    folder=ROOT/key
+    folder=INTEL_ROOT if key==INTEL else ROOT/key
     folder.mkdir(exist_ok=True)
     env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,HF_HUB_OFFLINE='1',
              TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='6',
              PYTORCH_ALLOC_CONF='expandable_segments:True')
     python='.venv/bin/python' if key in BASE else '.venv-extra/bin/python'
     print(time.ctime(),'start',key,uuid,width,flush=True)
+    if key==INTEL:
+        env['OMP_NUM_THREADS']='8'
+        with (folder/'train.log').open('a') as log:
+            return subprocess.Popen([python,'-u','-m','experiments.intel.train'],
+                                    env=env,stdout=log,stderr=subprocess.STDOUT)
     with (folder/'eval.log').open('a') as log:
         return subprocess.Popen([python,'-u','-m','experiments.scaling.scale_eval',
                                  key,str(width),'--local-gcc'],env=env,
                                 stdout=log,stderr=subprocess.STDOUT)
 
 
-def main():
+def main(intel=False):
     manifest=json.loads((ROOT/'manifest.json').read_text())
     assert hashlib.sha256(DATA.read_bytes()).hexdigest()==manifest['sha256']
-    pending=summary()
+    pending=summary(intel)
     running={}
     idle={}
     failures={}
     widths={k:24 if k in BASE else WIDTH[k.split('-')[0]] for k in KEYS}
+    widths[INTEL]=8
     cards={g:query(g,'gpu=uuid') for g in ('0','1')}
     print(time.ctime(),'waiting for 30s idle',cards,'pending',pending,flush=True)
     while pending or running:
@@ -83,7 +102,7 @@ def main():
                 continue
             del running[gpu]
             print(time.ctime(),'finished',key,rc,flush=True)
-            pending=summary()
+            pending=summary(intel)
             if key in pending:
                 if rc==42 and widths[key]>1:
                     widths[key]//=2
@@ -124,4 +143,6 @@ def main():
 if __name__=='__main__':
     with (ROOT/'queue.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        main()
+        parser=argparse.ArgumentParser()
+        parser.add_argument('--intel',action='store_true',help='Prioritize Intel Qwen training and the paired AT&T evaluation')
+        main(parser.parse_args().intel)
