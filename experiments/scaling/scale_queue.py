@@ -1,4 +1,5 @@
 """Each worker owns one physical card. Nonblocking per-model locks allow work sharing."""
+import argparse
 import fcntl
 import os
 from pathlib import Path
@@ -43,12 +44,14 @@ def run(key,gpu):
     (out/'failed').write_text('OOM at every level')
 
 
-def main(gpu):
+def main(gpu, key_filter=None):
     assert set(PRIORITY[gpu])==set(JOBS)
     ROOT.mkdir(parents=True,exist_ok=True)
     with (ROOT/f'gpu{gpu}.lock').open('a') as device:
         fcntl.flock(device,fcntl.LOCK_EX|fcntl.LOCK_NB)
         for key in PRIORITY[gpu]:
+            if key_filter and key!=key_filter:
+                continue
             with (ROOT/f'{key}.lock').open('a') as job:
                 try:
                     fcntl.flock(job,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -61,4 +64,8 @@ def main(gpu):
 
 
 if __name__=='__main__':
-    main(sys.argv[1])
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('gpu',choices=PRIORITY)
+    parser.add_argument('--only',choices=JOBS,help='Schedule just one model using the usual locks and completion checks')
+    args=parser.parse_args()
+    main(args.gpu,args.only)
