@@ -1,11 +1,13 @@
 """Match the original Qwen cache by exact prompt and source, then change syntax only."""
 from itertools import islice
+from pathlib import Path
 import json
 import struct
 import time
 import numpy as np
 from tokenizers import Tokenizer
-from experiments.ablation.train import prompt
+from experiments.ablation.train import prompt, MODEL
+from cache import load
 from experiments.intel.build import ROOT, PAIRS
 from experiments.scaling.scale_data import samples, MODELS
 from experiments.scaling.scale_config import JOBS
@@ -33,23 +35,26 @@ def candidates():
 def main():
     tok=Tokenizer.from_file(str(MODELS/JOBS['q15'][0]/'tokenizer.json'))
     rows=candidates()
-    cache=samples(True,151645)
+    original=Tokenizer.from_file(str(Path(MODEL)/'tokenizer.json'))
+    cache=zip(load('base'),samples(True,151645),strict=True)
     current=next(cache)
     n=nt=ny=miss=over=peak=0
     raw=ROOT/'intel.jsonl'
     data=ROOT/'qwen.bin'
     with raw.with_suffix('.tmp').open('w') as out, data.with_suffix('.tmp').open('wb') as binary, (ROOT/'over.jsonl').open('w') as excluded:
         while group:=list(islice(rows,512)):
-            texts=[s for a,b in group for s in (prompt(a['asm']),a['src'],prompt(b['asm']))]
-            enc=tok.encode_batch(texts,add_special_tokens=False)
-            for (a,b),old,src,new in zip(group,enc[::3],enc[1::3],enc[2::3],strict=True):
-                if current is None or not np.array_equal(current[0],[151643]+old.ids+src.ids+[151645]):
+            texts=[s for a,b in group for s in (prompt(a['asm']),a['src'])]
+            enc=original.encode_batch(texts,add_special_tokens=False)
+            intel=tok.encode_batch([prompt(b['asm']) for a,b in group],add_special_tokens=False)
+            for (a,b),old,src,new in zip(group,enc[::2],enc[1::2],intel,strict=True):
+                if current is None or not np.array_equal(current[0][0],[32013]+old.ids+src.ids+[32014]):
                     miss+=1
                     continue
-                y=len(src.ids)+1
-                assert y==len(current[1])
+                # Copy the exact baseline labels, including its Unicode roundtrip.
+                qids,qweights=current[1]
+                y=len(qweights)
+                ids=[151643]+new.ids+qids[-y:].tolist()
                 current=next(cache,None)
-                ids=[151643]+new.ids+src.ids+[151645]
                 peak=max(peak,len(ids))
                 if len(ids)>4096:
                     print(json.dumps(dict(key=a['key'],length=len(ids))),file=excluded,flush=True)
