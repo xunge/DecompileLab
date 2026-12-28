@@ -14,14 +14,14 @@ DATA = ROOT/'benchmark.json'
 FLAGS = ['-std=gnu11', '-fcf-protection=branch', '-fPIE', '-pie']
 
 
-def rebuild(row):
+def rebuild(row, *, intel=False):
     with tempfile.TemporaryDirectory() as directory:
         source = row['c_func']+'\n'+row['c_test']+'\n'
         proc = subprocess.run(['gcc', *FLAGS, '-'+row['type'], '-x', 'c', '-', '-lm', '-o', 'prog'],
                               cwd=directory, input=source, capture_output=True, text=True, timeout=20)
         if proc.returncode:
             raise RuntimeError((row['task_id'],row['type'],proc.stderr))
-        dump = subprocess.check_output(['objdump','-d','--disassemble=func0','prog'],
+        dump = subprocess.check_output(['objdump','-d',*(['-M','intel'] if intel else []),'--disassemble=func0','prog'],
                                        cwd=directory, text=True)
         body = dump.split('<func0>:\n',1)[1].split('\n\n',1)[0]
         lines = ['<func0>:']
