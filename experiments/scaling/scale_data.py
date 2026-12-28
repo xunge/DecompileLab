@@ -52,7 +52,7 @@ def build():
     print(meta)
 
 
-def samples(qwen,eos):
+def samples(qwen,eos,*,data_path=DATA):
     if not qwen:
         for ids,w in load('base'):
             if eos!=ids[-1]:
@@ -60,9 +60,9 @@ def samples(qwen,eos):
                 ids[-1]=eos
             yield ids,w
         return
-    meta=json.loads(META.read_text())
-    assert DATA.stat().st_size==meta['bytes']
-    data=np.memmap(DATA,mode='c',dtype='u1')
+    meta=json.loads(data_path.with_suffix(".json").read_text())
+    assert data_path.stat().st_size==meta['bytes']
+    data=np.memmap(data_path,mode='c',dtype='u1')
     weights=np.ones(4096,dtype=np.float32)
     pos=0
     for _ in range(meta['count']):

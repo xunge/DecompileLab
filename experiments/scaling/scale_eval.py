@@ -43,9 +43,9 @@ def score(row):
 
 
 @torch.inference_mode()
-def run(key,batch_size,*,benchmark=EVAL,output=None,framework=None):
+def run(key,batch_size,*,benchmark=EVAL,output=None,framework=None,root=ROOT):
     assert torch.cuda.device_count()==1
-    source=ROOT/key
+    source=root/key
     if framework is not None:
         from evaluate import generate
         # Use one generator for all batches so the checkpoint is loaded once.

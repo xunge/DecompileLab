@@ -10,7 +10,7 @@ import torch
 from transformers import AutoModelForCausalLM,PreTrainedTokenizerFast
 from experiments.frameworks.base_gpu import plan
 from experiments.scaling.scale_config import JOBS,settings
-from experiments.scaling.scale_data import MODELS,ROOT,samples
+from experiments.scaling.scale_data import MODELS,ROOT,samples,DATA
 
 
 def setup(path,mode,qwen,gc):
@@ -54,17 +54,17 @@ def loss_sum(backbone,batch,pad):
     return torch.nn.functional.cross_entropy(logits.float(),ids.flatten()[idx],reduction='sum')
 
 
-def main(key,level):
+def main(key,level,*,root=ROOT,data_path=DATA):
     assert torch.cuda.device_count()==1 and int(os.getenv('WORLD_SIZE','1'))==1
     torch.manual_seed(42)
     name=JOBS[key][0]
     mode,micro,cap,gc=settings(key)[level]
     path=MODELS/name
     qwen=key.startswith('q')
-    out=ROOT/key
+    out=root/key
     out.mkdir(parents=True,exist_ok=True)
     tok=PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
-    rows=list(samples(qwen,tok.eos_token_id))
+    rows=list(samples(qwen,tok.eos_token_id,data_path=data_path))
     groups=plan(micro,42,rows,cap)
     total=len(groups)
     nt=sum(len(x) for x,_ in rows)
