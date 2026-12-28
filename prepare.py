@@ -69,7 +69,7 @@ def candidates(args, stats):
                 return
 
 
-def compile_pair(item):
+def compile_pair(item, *, intel=False):
     key, name, src = item
     opt = 'O'+str(int(key[:4], 16) % 4)
     with tempfile.TemporaryDirectory() as d:
@@ -81,7 +81,7 @@ def compile_pair(item):
                  '-Werror=implicit-int', '-fcf-protection=branch', '-fkeep-static-functions',
                  '-fkeep-inline-functions', '-'+opt, '-x', 'c', '-c', '-', '-o', 'f.o'],
                 (PRELUDE+src).encode())
-            dump = run(['objdump', '-dr', '--no-show-raw-insn', '--disassemble='+name,
+            dump = run(['objdump', *(['-M','intel'] if intel else []), '-dr', '--no-show-raw-insn', '--disassemble='+name,
                         'f.o']).decode(errors='replace')
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             return
