@@ -4,13 +4,19 @@ import json
 from experiments.scaling.scale_config import JOBS
 
 root=Path('runs/scale')
-for key,(name,*_) in JOBS.items():
+for key in [*JOBS,'ds67-full','q7-full']:
+    name=JOBS[key.split('-')[0]][0]
     folder=root/key
-    print(f'{name:34}',end=' ')
+    print(f'{key:10} {name:34}',end=' ')
     if (folder/'failed').exists():
         print('failed', (folder/'failed').read_text())
     elif (folder/'done.json').exists():
-        print('complete',folder/'final')
+        scores=folder/'scores.json'
+        if scores.exists():
+            data=json.loads(scores.read_text())
+            print('pass',data['status']['all'].get('pass',0),'audited',data['audited']['all'].get('pass',0))
+        else:
+            print('training complete, evaluation pending or in progress')
     elif (folder/'config-run.json').exists():
         cfg=json.loads((folder/'config-run.json').read_text())
         log=folder/(cfg['mode']+'.jsonl')

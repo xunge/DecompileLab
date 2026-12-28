@@ -1,4 +1,5 @@
 """Evaluate the seven ready exports on GPU 1 while GPU 0 finishes Qwen 32B."""
+import argparse
 import fcntl
 import json
 import os
@@ -161,5 +162,27 @@ def main():
         stage('complete')
 
 
+def cli():
+    parser=argparse.ArgumentParser(description=__doc__)
+    commands=parser.add_subparsers(dest='action')
+    for action,keys in [('train',LAST),('eval',FIRST+LAST)]:
+        cmd=commands.add_parser(action)
+        cmd.add_argument('--gpu',required=True,choices=['0','1'])
+        cmd.add_argument('keys',nargs='+',choices=keys)
+    commands.add_parser('report')
+    args=parser.parse_args()
+    if args.action=='train':
+        for key in args.keys:
+            train_one(args.gpu,key)
+    elif args.action=='eval':
+        evaluate_all(args.keys,gpus=(args.gpu,))
+    elif args.action=='report':
+        if not all(completed(k) and scored(k) for k in FIRST+LAST):
+            parser.error('All ten models must be scored before paired comparison')
+        report(FIRST+LAST)
+    else:
+        main()
+
+
 if __name__=='__main__':
-    main()
+    cli()

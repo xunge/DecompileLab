@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 import csv
 import json
-from experiments.full_tuning.after_scale import READY,ROOT,completed,scored
+from experiments.full_tuning.after_scale import FIRST,LAST,ROOT,completed,scored
 
 
 def export(keys, prefix):
@@ -40,4 +40,9 @@ def export(keys, prefix):
 
 
 if __name__=='__main__':
-    export(READY,'results/scale-seven')
+    keys=[k for k in FIRST+LAST if completed(k) and scored(k)]
+    if not keys:
+        raise SystemExit('No complete evaluations')
+    export(keys,'results/scale-current')
+    print('Exported:', *keys)
+    print('Pending:', *(k for k in FIRST+LAST if k not in keys))
