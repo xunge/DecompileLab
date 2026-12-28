@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from single_gpu import wait_idle
-from scale_config import JOBS
+from experiments.scaling.scale_config import JOBS
 
 ROOT=Path('runs/scale')
 FIRST=('q32','q14','ds67','q7','q3','q15','ds13','q05')
@@ -58,7 +58,7 @@ def launch(gpu,key,script,args,log):
     out=ROOT/key
     out.mkdir(exist_ok=True)
     with (out/log).open('a') as f:
-        return subprocess.call([sys.executable,'-u',script,*args],env=env,stdout=f,stderr=subprocess.STDOUT)
+        return subprocess.call([sys.executable,'-u','-m',script,*args],env=env,stdout=f,stderr=subprocess.STDOUT)
 
 
 def evaluate_all(keys,gpus=('0','1')):
@@ -75,7 +75,7 @@ def evaluate_all(keys,gpus=('0','1')):
                 return
             width=WIDTH[key.split('-')[0]]
             while True:
-                rc=launch(gpu,key,'scale_eval.py',[key,str(width)],'eval.log')
+                rc=launch(gpu,key,'experiments.scaling.scale_eval',[key,str(width)],'eval.log')
                 if rc==42 and width>1:
                     width=max(1,width//2)
                     continue
@@ -92,7 +92,7 @@ def train_one(gpu,key):
         return
     base=key.split('-')[0]
     for args in ([base],[base,'--small']):
-        rc=launch(gpu,key,'large_train.py',args,'train.log')
+        rc=launch(gpu,key,'experiments.full_tuning.large_train',args,'train.log')
         if rc==42:
             continue
         if rc or not completed(key):

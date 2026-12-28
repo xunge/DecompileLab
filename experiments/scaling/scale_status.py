@@ -1,7 +1,7 @@
 """Offline progress and ETA, derived only from completed optimizer steps."""
 from pathlib import Path
 import json
-from scale_config import JOBS
+from experiments.scaling.scale_config import JOBS
 
 root=Path('runs/scale')
 for key,(name,*_) in JOBS.items():

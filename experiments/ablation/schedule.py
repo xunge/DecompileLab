@@ -25,7 +25,7 @@ def dispatch(job, uuid):
     out = Path('runs')/job
     out.mkdir(parents=True, exist_ok=True)
     with (out/'run.log').open('a') as log:
-        return subprocess.Popen([sys.executable, __file__, '--worker',job],
+        return subprocess.Popen([sys.executable, '-m', 'experiments.ablation.schedule', '--worker',job],
                                 env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,PYTHONUNBUFFERED='1'),
                                 stdout=log,stderr=subprocess.STDOUT)
 
@@ -34,7 +34,7 @@ def worker(job):
     out = Path('runs')/job
     if not (out/'done').exists():
         subprocess.run([sys.executable,'-m','torch.distributed.run','--standalone',
-                        '--nproc-per-node=1','train.py','--variant',job],check=True)
+                        '--nproc-per-node=1','--module','experiments.ablation.train','--variant',job],check=True)
     subprocess.run([sys.executable,'evaluate.py','--model',str(out)],check=True)
     (out/'evaluated').touch()
 

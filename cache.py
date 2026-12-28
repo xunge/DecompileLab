@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 from transformers import PreTrainedTokenizerFast
-from train import encode
+from experiments.ablation.train import encode
 from prepare import MODEL
 
 ROOT = Path('runs')
@@ -19,7 +19,7 @@ INDEX = ROOT/'tokens.json'
 
 
 def signature():
-    files = [Path('train.py'),Path('prepare.py'),Path(MODEL)/'tokenizer.json',
+    files = [Path('experiments/ablation/train.py'),Path('prepare.py'),Path(MODEL)/'tokenizer.json',
              Path(MODEL)/'tokenizer_config.json']
     return hashlib.sha256(b''.join(f.read_bytes() for f in files)).hexdigest()
 

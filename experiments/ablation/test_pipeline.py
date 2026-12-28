@@ -6,9 +6,9 @@ import torch
 from transformers import PreTrainedTokenizerFast
 
 import evaluate
-import schedule
+from experiments.ablation import schedule
 from prepare import MODEL, EVAL, normalize, fingerprint, compile_pair
-from train import encode, objective
+from experiments.ablation.train import encode, objective
 
 
 class Pipeline(unittest.TestCase):

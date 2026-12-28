@@ -5,9 +5,9 @@ from pathlib import Path
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
 from transformers import Qwen2Config,Qwen2ForCausalLM, LlamaConfig,LlamaForCausalLM
-from scale_data import samples
-from scale_config import JOBS,settings
-from base_gpu import plan
+from experiments.scaling.scale_data import samples
+from experiments.scaling.scale_config import JOBS,settings
+from experiments.frameworks.base_gpu import plan
 
 
 class ScaleTests(unittest.TestCase):

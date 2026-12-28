@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 import csv
 import json
-from after_scale import READY,ROOT,completed,scored
+from experiments.full_tuning.after_scale import READY,ROOT,completed,scored
 
 
 def export(keys, prefix):

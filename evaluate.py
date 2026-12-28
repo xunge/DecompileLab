@@ -67,7 +67,7 @@ def check(src, test, *, require_return=False):
 def generate(path, tasks, batch_size):
     import torch
     from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
-    from train import prompt
+    from experiments.ablation.train import prompt
     if torch.cuda.device_count() != 1:
         raise RuntimeError('select a single GPU')
     tok = PreTrainedTokenizerFast.from_pretrained(path, local_files_only=True)

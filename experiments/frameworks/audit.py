@@ -5,7 +5,7 @@ import json
 import sys
 
 from evaluate import check
-from full_compare import ROOT, ENGINES, EXTRA
+from experiments.frameworks.full_compare import ROOT, ENGINES, EXTRA
 from prepare import EVAL
 
 

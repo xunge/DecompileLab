@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from full_compare import ROOT, ENGINES, EXTRA, summary
+from experiments.frameworks.full_compare import ROOT, ENGINES, EXTRA, summary
 
 
 def export():

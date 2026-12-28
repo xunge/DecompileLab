@@ -12,7 +12,7 @@ import torch
 from transformers import AutoModelForCausalLM, PreTrainedTokenizerFast
 
 from cache import load
-from train import MODEL, expand, objective
+from experiments.ablation.train import MODEL, expand, objective
 
 
 def plan(micro, seed, rows=None, token_cap=16384):

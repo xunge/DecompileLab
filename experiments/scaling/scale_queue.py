@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from scale_config import JOBS,settings
+from experiments.scaling.scale_config import JOBS,settings
 from single_gpu import wait_idle
 
 ROOT=Path('runs/scale')
@@ -28,7 +28,7 @@ def run(key,gpu):
                  PYTORCH_ALLOC_CONF='expandable_segments:True')
         print(time.ctime(),'launch',key,level,uuid,flush=True)
         with (out/'train.log').open('a') as f:
-            rc=subprocess.call([sys.executable,'-u','scale_train.py',key,str(level)],
+            rc=subprocess.call([sys.executable,'-u','-m','experiments.scaling.scale_train',key,str(level)],
                                env=env,stdout=f,stderr=subprocess.STDOUT)
         if rc==0 and (out/'done.json').exists():
             print(time.ctime(),'finished',key,flush=True)

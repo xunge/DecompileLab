@@ -2,7 +2,7 @@ import unittest
 import tempfile
 from pathlib import Path
 import torch
-from large_adam import StagedAdam
+from experiments.full_tuning.large_adam import StagedAdam
 
 
 class LargeAdamTest(unittest.TestCase):

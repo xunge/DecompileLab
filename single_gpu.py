@@ -39,5 +39,8 @@ if __name__=='__main__':
     command=[sys.executable,'-u']
     if sys.argv[1] in ('colossal','deepspeed'):
         command+=['-m','torch.distributed.run','--standalone','--nproc-per-node=1']
-    command+=['base_gpu.py',*sys.argv[1:]]
+        command.append('--module')
+    else:
+        command.append('-m')
+    command+=['experiments.frameworks.base_gpu',*sys.argv[1:]]
     os.execve(sys.executable,command,env)

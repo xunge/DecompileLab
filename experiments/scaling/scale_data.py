@@ -7,7 +7,7 @@ from itertools import islice
 import numpy as np
 from transformers import PreTrainedTokenizerFast
 from cache import load
-from train import MODEL
+from experiments.ablation.train import MODEL
 
 ROOT=Path('runs/scale')
 MODELS=Path('/home/jiang/share/model')

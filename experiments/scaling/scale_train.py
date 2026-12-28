@@ -8,9 +8,9 @@ import time
 
 import torch
 from transformers import AutoModelForCausalLM,PreTrainedTokenizerFast
-from base_gpu import plan
-from scale_config import JOBS,settings
-from scale_data import MODELS,ROOT,samples
+from experiments.frameworks.base_gpu import plan
+from experiments.scaling.scale_config import JOBS,settings
+from experiments.scaling.scale_data import MODELS,ROOT,samples
 
 
 def setup(path,mode,qwen,gc):

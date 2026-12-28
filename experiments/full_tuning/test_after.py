@@ -3,7 +3,7 @@ from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import json
-import after_scale as flow
+import experiments.full_tuning.after_scale as flow
 
 
 class AfterScaleTest(unittest.TestCase):
