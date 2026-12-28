@@ -2,7 +2,7 @@
 
 本项目用 ExeBench 构建汇编与 C 函数对，比较训练框架、模型规模和微调方式，在 GCC HumanEval-Decompile 上评测。每个训练任务只使用一张卡。
 
-**2026-12-28 结果快照**　已完成 6 组框架对比和 9 组模型评测。Qwen2.5-Coder-32B LoRA 首次通过 312/656，DeepSeek-Coder-6.7B-Base 全量通过 311/656，两者只差 1 条。DeepSeek 6.7B 全量比同模型 LoRA 多通过 108 条，提升 **16.46 个百分点**。单种子结果不足以判断一条样本的差距是否稳定。
+**2026-12-28 结果快照**　已完成 6 组框架对比和 10 组模型评测。Qwen2.5-Coder-32B LoRA 首次通过 312/656，DeepSeek-Coder-6.7B-Base 全量通过 311/656，两者只差 1 条。DeepSeek 6.7B 全量比同模型 LoRA 多通过 108 条，提升 **16.46 个百分点**。单种子结果不足以判断一条样本的差距是否稳定。
 
 [评测汇总](#评测汇总) · [环境与数据](#环境与数据) · [执行命令](#执行命令) · [进度与恢复](#进度与恢复)
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | A · 1.3B Base 短测与六框架单轮对比 | [experiments/frameworks](experiments/frameworks) | `runs/<引擎><种子>/`、`runs/full/<引擎>/` |
 | B · 八模型 Liger + Master | [experiments/scaling](experiments/scaling) | `runs/scale/<ID>/` |
-| C · 6.7B 与 7B 全量对照、跨模型汇总 | [experiments/full_tuning](experiments/full_tuning) | `runs/scale/{ds67-full,q7-full}/` |
+| C · 6.7B 与 7B 全量对照、跨模型汇总 | [experiments/full_tuning](experiments/full_tuning) | `runs/scale/{ds67-full,q7-full,ds67i-full}/` |
 | D · 函数改名与损失加权消融 | [experiments/ablation](experiments/ablation) | `runs/{base,alias,evidence,both}/` |
 
 根目录的 [prepare.py](prepare.py)、[parquet_local.py](parquet_local.py)、[cache.py](cache.py)、[evaluate.py](evaluate.py) 和 [single_gpu.py](single_gpu.py) 负责共享数据、缓存、评测沙箱和单卡调度。训练代码复用 D 的提示与编码、A 的分批逻辑及 B 的模型加载与损失。根目录另保留 `large_train.py` 和 `scale_eval.py` 两个兼容入口，供迁移前启动的调度进程使用。权重、缓存与日志在 Git 忽略的 `runs/`，小型统计和逐题状态在 [results](results)。
@@ -44,7 +44,7 @@
 
 [短测统计](results/base-gpu0.json) · [逐步损失](results/base-steps.csv)
 
-### B、C · 八模型与两组全量对照
+### B、C · 八模型与三组全量对照
 
 为便于比较 1.3B 的 Base 和 Instruct 版本，表中加入了实验 A 的 [Liger + Master 全量微调结果](results/base-full.json)（ID 为 `liger`）。
 
@@ -52,6 +52,7 @@
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | q32 | Qwen2.5-Coder-32B | LoRA | 111 | 68 | 65 | 68 | 312 | 47.56% | 311 | 47.41% |
 | ds67-full | DeepSeek-Coder-6.7B-Base | 全量 | 108 | 64 | 71 | 68 | 311 | 47.41% | 310 | 47.26% |
+| q7-full | Qwen2.5-Coder-7B-Instruct | 全量 | 113 | 60 | 68 | 64 | 305 | 46.49% | 305 | 46.49% |
 | q14 | Qwen2.5-Coder-14B | LoRA | 108 | 64 | 59 | 63 | 294 | 44.82% | 294 | 44.82% |
 | q3 | Qwen2.5-Coder-3B-Instruct | 全量 | 98 | 49 | 49 | 53 | 249 | 37.96% | 246 | 37.50% |
 | q15 | Qwen2.5-Coder-1.5B-Instruct | 全量 | 99 | 45 | 43 | 43 | 230 | 35.06% | 230 | 35.06% |
@@ -60,7 +61,7 @@
 | liger | DeepSeek-Coder-1.3B-Base | 全量 | 82 | 44 | 43 | 43 | 212 | 32.32% | 209 | 31.86% |
 | ds67 | DeepSeek-Coder-6.7B-Base | LoRA | 78 | 39 | 45 | 41 | 203 | 30.95% | 203 | 30.95% |
 | q05 | Qwen2.5-Coder-0.5B-Instruct | 全量 | 55 | 28 | 21 | 23 | 127 | 19.36% | 126 | 19.21% |
-| q7-full | Qwen2.5-Coder-7B-Instruct | 全量训练中 | — | — | — | — | — | — | — | — |
+| ds67i-full | DeepSeek-Coder-6.7B-Instruct | 全量训练中 | — | — | — | — | — | — | — | — |
 
 [B、C 已评模型 CSV](results/scale-current.csv) · [656 条逐题状态](results/scale-current-cases.csv) · [八模型配置](results/SCALE.md) · [全量训练与评测细节](results/AFTER_SCALE.md)。旧版 `scale-seven*.csv` 保留为首批七模型快照。
 
@@ -173,7 +174,7 @@ python3 -m experiments.full_tuning.export_scale
 
 ### C · 全量对照
 
-两组均从原始权重开始，梯度检查点开启，微批上限 4，微批 token 上限 4,096，部分 AdamW 状态放在主机内存。两组并发期间曾有进程被杀，当前机器建议按以下顺序串行执行。任一模型导出后即可单独评测。
+三组均从各自原始权重开始，梯度检查点开启，微批上限 4，微批 token 上限 4,096，部分 AdamW 状态放在主机内存。两组并发期间曾有进程被杀，当前机器建议按以下顺序串行执行。任一模型导出后即可单独评测。
 
 ```bash
 .venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 1 ds67-full
@@ -181,7 +182,11 @@ python3 -m experiments.full_tuning.export_scale
 .venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 0 q7-full
 .venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 0 q7-full
 
-# 随时导出已完整评测的模型。十组齐全后再生成全量与 LoRA 的配对比较
+# 6.7B Instruct 使用与 Base 相同的汇编提示和分批策略，采用自身 EOS 32021
+.venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 1 ds67i-full
+.venv-extra/bin/python -m experiments.full_tuning.after_scale eval --gpu 1 ds67i-full
+
+# export_scale 包含已完成的 Instruct 结果。report 仅对原十组生成全量与 LoRA 配对比较
 python3 -m experiments.full_tuning.export_scale
 python3 -m experiments.full_tuning.after_scale report
 ```
