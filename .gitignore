@@ -1,6 +1,47 @@
-__pycache__/
-runs/
-*.tmp
+# Python 虚拟环境与本地配置
 .venv/
-.venv-torch/
-.venv-extra/
+.venv-*/
+venv/
+.env
+.env.*
+!.env.example
+
+# Python 缓存、测试和构建产物
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+/build/
+/dist/
+
+# 训练数据、权重与检查点。保留 results/ 下的报告和逐题统计
+runs/
+checkpoints/
+checkpoint-[0-9]*/
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.parquet
+*.arrow
+
+# 训练日志、跟踪工具与本地缓存
+*.log
+*.tmp
+events.out.tfevents.*
+wandb/
+mlruns/
+.cache/
+.triton/
+
+# 编辑器和系统临时文件
+*.swp
+*~
+.DS_Store
