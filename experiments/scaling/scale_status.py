@@ -1,11 +1,11 @@
 """Offline progress and ETA, derived only from completed optimizer steps."""
 from pathlib import Path
 import json
-from experiments.scaling.scale_config import JOBS
+from experiments.scaling.scale_config import JOBS, FULL_MODELS, FULL_KEYS
 
 root=Path('runs/scale')
-for key in [*JOBS,'ds67-full','q7-full']:
-    name=JOBS[key.split('-')[0]][0]
+for key in [*JOBS,*FULL_KEYS]:
+    name=FULL_MODELS[key[:-5]] if key in FULL_KEYS else JOBS[key][0]
     folder=root/key
     print(f'{key:10} {name:34}',end=' ')
     if (folder/'failed').exists():

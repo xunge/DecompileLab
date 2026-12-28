@@ -10,10 +10,10 @@ from transformers import PreTrainedTokenizerFast
 from experiments.frameworks.base_gpu import plan
 from experiments.scaling.scale_train import loss_sum,setup
 from experiments.scaling.scale_data import ROOT,MODELS,samples
-from experiments.scaling.scale_config import JOBS
+from experiments.scaling.scale_config import FULL_MODELS
 from experiments.full_tuning.large_adam import StagedAdam,verify_cuda_update
 
-COUNTS={'ds67':6740512768,'q7':7615616512}
+COUNTS={'ds67':6740512768,'ds67i':6740512768,'q7':7615616512}
 
 
 def main(key,small):
@@ -21,12 +21,14 @@ def main(key,small):
         raise RuntimeError('one visible card required')
     verify_cuda_update()
     torch.manual_seed(42)
-    path=MODELS/JOBS[key][0]
+    path=MODELS/FULL_MODELS[key]
     out=ROOT/(key+'-full')
     out.mkdir(exist_ok=True)
     if (out/'done.json').exists():
         raise RuntimeError('already completed')
     tok=PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
+    if key=='ds67i' and (tok.bos_token_id,tok.eos_token_id)!=(32013,32021):
+        raise ValueError('Unexpected DeepSeek Instruct tokenizer')
     rows=list(samples(key=='q7',tok.eos_token_id))
     micro=1 if small else 4
     groups=plan(micro,42,rows,4096)

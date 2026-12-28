@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from single_gpu import wait_idle
-from experiments.scaling.scale_config import JOBS
+from experiments.scaling.scale_config import JOBS, FULL_MODELS, FULL_KEYS
 
 ROOT=Path('runs/scale')
 FIRST=('q32','q14','ds67','q7','q3','q15','ds13','q05')
@@ -19,7 +19,7 @@ READY=('ds67','ds13','q05','q15','q3','q7','q14')
 assert set(READY)==set(FIRST)-{'q32'}
 LAST=('ds67-full','q7-full')
 assert set(FIRST)==set(JOBS)
-WIDTH={'ds13':24,'q05':24,'q15':24,'q3':16,'ds67':12,'q7':12,'q14':12,'q32':8}
+WIDTH={'ds13':24,'q05':24,'q15':24,'q3':16,'ds67':12,'ds67i':12,'q7':12,'q14':12,'q32':8}
 
 
 def completed(key):
@@ -27,8 +27,8 @@ def completed(key):
     try:
         data=json.loads((folder/'done.json').read_text())
         return (data['step']==data['steps']==6677 and data['examples']==213642 and
-                data['name']==JOBS[key.split('-')[0]][0] and
-                (key not in LAST or data['mode']=='full') and
+                data['name']==(FULL_MODELS[key[:-5]] if key in FULL_KEYS else JOBS[key][0]) and
+                (key not in FULL_KEYS or data['mode']=='full') and
                 any((folder/'final').glob('*.safetensors')))
     except (FileNotFoundError,json.JSONDecodeError):
         return False
@@ -165,7 +165,7 @@ def main():
 def cli():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='action')
-    for action,keys in [('train',LAST),('eval',FIRST+LAST)]:
+    for action,keys in [('train',FULL_KEYS),('eval',FIRST+FULL_KEYS)]:
         cmd=commands.add_parser(action)
         cmd.add_argument('--gpu',required=True,choices=['0','1'])
         cmd.add_argument('keys',nargs='+',choices=keys)

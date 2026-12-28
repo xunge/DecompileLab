@@ -11,6 +11,15 @@ JOBS={
 }
 
 
+# Full-only comparisons are separate from the original eight-model queue.
+FULL_MODELS = {
+    'ds67': JOBS['ds67'][0],
+    'q7': JOBS['q7'][0],
+    'ds67i': 'deepseek-coder-6.7b-instruct',
+}
+FULL_KEYS = tuple(key+'-full' for key in FULL_MODELS)
+
+
 def settings(key):
     _,mode,micro,cap,gc=JOBS[key]
     result=[(mode,micro,cap,gc)]
