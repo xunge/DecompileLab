@@ -43,19 +43,36 @@ def score(row):
 
 
 @torch.inference_mode()
-def run(key,batch_size):
+def run(key,batch_size,*,benchmark=EVAL,output=None,framework=None):
     assert torch.cuda.device_count()==1
-    out=ROOT/key
-    meta=json.loads((out/'done.json').read_text())
-    assert meta['step']==meta['steps']==6677
-    tasks=sorted(json.loads(EVAL.read_text()),key=lambda x:len(x['input_asm_prompt']))
+    source=ROOT/key
+    if framework is not None:
+        from evaluate import generate
+        # Use one generator for all batches so the checkpoint is loaded once.
+        def generate_all(rows):
+            return generate(framework,rows,batch_size)
+    else:
+        meta=json.loads((source/'done.json').read_text())
+        assert meta['step']==meta['steps']==6677
+        model,tok=model_and_tokenizer(source,meta)
+        config=GenerationConfig(do_sample=False,num_beams=1,max_new_tokens=1024,use_cache=True,
+                bos_token_id=meta['bos'],pad_token_id=tok.pad_token_id,eos_token_id=meta['eos'],
+                repetition_penalty=1.)
+        def generate_all(rows):
+            for start in range(0,len(rows),batch_size):
+                chunk=rows[start:start+batch_size]
+                ids=[[meta['bos']]+tok.encode(prompt(x['input_asm_prompt']),add_special_tokens=False)
+                     for x in chunk]
+                inputs=tok.pad({'input_ids':ids},padding=True,return_attention_mask=True,
+                               return_tensors='pt').to('cuda')
+                width=inputs['input_ids'].shape[1]
+                generated=model.generate(**inputs,generation_config=config)
+                yield from tok.batch_decode(generated[:,width:].cpu().tolist(),skip_special_tokens=True)
+    tasks=sorted(json.loads(benchmark.read_text()),key=lambda x:len(x['input_asm_prompt']))
     expected={(i,f'O{o}') for i in range(164) for o in range(4)}
     assert len(tasks)==656 and {(r['task_id'],r['type']) for r in tasks}==expected
-    model,tok=model_and_tokenizer(out,meta)
-    # Use the same pure greedy settings even if a checkpoint ships sampling defaults.
-    config=GenerationConfig(do_sample=False,num_beams=1,max_new_tokens=1024,use_cache=True,
-            bos_token_id=meta['bos'],pad_token_id=tok.pad_token_id,eos_token_id=meta['eos'],
-            repetition_penalty=1.)
+    out=output or source
+    out.mkdir(parents=True,exist_ok=True)
     final=out/'predictions.jsonl'
     tmp=out/'predictions.tmp'
     rows=[]
@@ -69,16 +86,11 @@ def run(key,batch_size):
             assert (row['task'],row['opt'])==(ref['task_id'],ref['type'])
             rows.append(row)
         tmp.write_text(''.join(json.dumps(x)+'\n' for x in rows))
+    predictions=generate_all(tasks[len(rows):])
     with ThreadPoolExecutor(4) as pool,tmp.open('a') as f:
         for start in range(len(rows),len(tasks),batch_size):
             chunk=tasks[start:start+batch_size]
-            ids=[[meta['bos']]+tok.encode(prompt(x['input_asm_prompt']),add_special_tokens=False)
-                 for x in chunk]
-            inputs=tok.pad({'input_ids':ids},padding=True,return_attention_mask=True,
-                           return_tensors='pt').to('cuda')
-            width=inputs['input_ids'].shape[1]
-            generated=model.generate(**inputs,generation_config=config)
-            text=tok.batch_decode(generated[:,width:].cpu().tolist(),skip_special_tokens=True)
+            text=[next(predictions) for _ in chunk]
             results=pool.map(score,[(s,r['c_test']) for s,r in zip(text,chunk,strict=True)])
             for r,s,(raw,strict) in zip(chunk,text,results,strict=True):
                 row=dict(task=r['task_id'],opt=r['type'],status=raw,audited=strict,src=s)
@@ -101,9 +113,19 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('key')
     p.add_argument('batch',type=int)
+    p.add_argument('--local-gcc',action='store_true')
     args=p.parse_args()
     try:
-        run(args.key,args.batch)
+        if args.local_gcc:
+            from experiments.local_gcc.build import ROOT as LOCAL, DATA
+            from experiments.frameworks.full_compare import ENGINES, EXTRA
+            if args.key not in (*ENGINES,*EXTRA):
+                framework=None
+            else:
+                framework=Path('runs/full')/args.key
+            run(args.key,args.batch,benchmark=DATA,output=LOCAL/args.key,framework=framework)
+        else:
+            run(args.key,args.batch)
     except torch.cuda.OutOfMemoryError:
         import traceback
         traceback.print_exc()
