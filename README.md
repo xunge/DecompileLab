@@ -228,3 +228,20 @@ cat runs/scale/ds67-full/scores.json
 - A 的全量权重位于 `runs/full/<引擎>/model.safetensors`。B、C 在 `runs/scale/<ID>/final/` 保存完整权重或适配器。加载适配器时仍需原模型。
 - B、C 的 `config-run.json` 记录实际参数，`done.json` 标记导出完成，`predictions.jsonl` 和 `scores.json` 记录逐题预测和分数。以各模型文件为准，旧调度器的 `stage` 只反映部分阶段。
 - 训练中断后先确认旧任务已退出，再重新执行对应调度命令。A 的单轮训练及 B、C 每 1,500 步写恢复点。写盘时 GPU 可能空闲，等待临时文件原子替换后才有新检查点。没有检查点时从原模型开始。不要删除运行中的锁或临时文件。
+
+## E · 本机 GCC 重编译评测
+
+[生成与调度脚本](experiments/local_gcc) 使用官方 JSON 中的 `c_func` 和 `c_test` 组成同一编译单元。每题用 GCC 13.3.0 分别以 O0、O1、O2、O3 链接 PIE 可执行文件，附加 `-std=gnu11 -fcf-protection=branch -lm`，再用 GNU objdump 2.42 的 `-d --disassemble=func0` 提取目标函数。保留 AT&T 语法、跳转目标、PLT 符号以及与原版一致的换行字节尾部，去掉行首地址和井号注释。模型只读取目标函数汇编。编译器、链接器、选项和数据哈希见 [本轮清单](results/local-gcc-manifest.json)。
+
+656 条输入归一化后有 175 条与官方一致，另外 481 条有差异。全部重新推理。六个框架检查点沿用 A 的评测环境，八个模型和三份全量对照沿用 B、C 的环境。仅在 GPU 连续空闲 30 秒后派发任务，GPU 1 优先完成已安排的 ds67i-full 官方评测。每份结果独立保存在 `runs/local_gcc/<ID>/`，不覆盖原始预测。
+
+```bash
+# 在仓库根目录生成数据。已有相同数据时无需重建
+python3 -m experiments.local_gcc.build
+# 启动或恢复后台队列。已有会话时只需查看下面的日志和表格
+tmux new-session -d -s local-gcc-eval 'python3 -u -m experiments.local_gcc.queue >>runs/local_gcc/queue.log 2>&1; echo $? >runs/local_gcc/queue.exit'
+tail -n 10 runs/local_gcc/queue.log
+cat runs/local_gcc/comparison.csv
+```
+
+表中 official_pass、local_pass、local_audited 为 656 条中的通过数，delta_pp 为本机首次通过率减官方首次通过率的百分点差。各优化级别分母均为 164。空白表示暂无成绩。中断后保留目录并重启队列即可跳过完整结果、续评部分预测。

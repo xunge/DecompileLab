@@ -1,0 +1,14 @@
+{
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "objdump": "GNU objdump (GNU Binutils for Ubuntu) 2.42",
+  "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+  "flags": [
+    "-std=gnu11",
+    "-fcf-protection=branch",
+    "-fPIE",
+    "-pie"
+  ],
+  "sha256": "a45f332fe01a368e1a240a3493f793d7111872707f8a3d6368668ff8096ca3de",
+  "original_sha256": "d4032271d87eeb37a4190c9096f6dd0c8ef4d65db8df1e42c0265b1fe074bbd8",
+  "equal_prompts": 175
+}
