@@ -46,6 +46,8 @@
 
 ### B、C · 八模型与两组全量对照
 
+为便于比较 1.3B 的 Base 和 Instruct 版本，表中加入了实验 A 的 [Liger + Master 全量微调结果](results/base-full.json)（ID 为 `liger`）。
+
 | ID | 模型 | 方式 | O0 | O1 | O2 | O3 | 首次 | Pass@1 | 复核 | 复核率 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | q32 | Qwen2.5-Coder-32B | LoRA | 111 | 68 | 65 | 68 | 312 | 47.56% | 311 | 47.41% |
@@ -55,11 +57,12 @@
 | q15 | Qwen2.5-Coder-1.5B-Instruct | 全量 | 99 | 45 | 43 | 43 | 230 | 35.06% | 230 | 35.06% |
 | q7 | Qwen2.5-Coder-7B-Instruct | LoRA | 86 | 48 | 50 | 45 | 229 | 34.91% | 228 | 34.76% |
 | ds13 | DeepSeek-Coder-1.3B-Instruct | 全量 | 83 | 41 | 52 | 51 | 227 | 34.60% | 224 | 34.15% |
+| liger | DeepSeek-Coder-1.3B-Base | 全量 | 82 | 44 | 43 | 43 | 212 | 32.32% | 209 | 31.86% |
 | ds67 | DeepSeek-Coder-6.7B-Base | LoRA | 78 | 39 | 45 | 41 | 203 | 30.95% | 203 | 30.95% |
 | q05 | Qwen2.5-Coder-0.5B-Instruct | 全量 | 55 | 28 | 21 | 23 | 127 | 19.36% | 126 | 19.21% |
 | q7-full | Qwen2.5-Coder-7B-Instruct | 全量训练中 | — | — | — | — | — | — | — | — |
 
-[已评模型 CSV](results/scale-current.csv) · [656 条逐题状态](results/scale-current-cases.csv) · [八模型配置](results/SCALE.md) · [全量训练与评测细节](results/AFTER_SCALE.md)。旧版 `scale-seven*.csv` 保留为首批七模型快照。
+[B、C 已评模型 CSV](results/scale-current.csv) · [656 条逐题状态](results/scale-current-cases.csv) · [八模型配置](results/SCALE.md) · [全量训练与评测细节](results/AFTER_SCALE.md)。旧版 `scale-seven*.csv` 保留为首批七模型快照。
 
 ### D · 1.3B Base 消融
 
