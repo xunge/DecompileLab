@@ -25,7 +25,6 @@ def main(key,small,*,root=ROOT,addon=False):
     if addon:
         from experiments.addons import data
         from experiments.addons.model import validate
-        from experiments.addons.snapshot import save_weights
         repo,rev=data.REPOS[key]
         assert (root/(key+'.verified')).read_text()==rev
         path=MODELS/repo.split('/')[1]
@@ -63,7 +62,7 @@ def main(key,small,*,root=ROOT,addon=False):
               torch=str(torch.__version__),gpu=os.getenv('CUDA_VISIBLE_DEVICES'),
               trainable=count,bos=backbone.config.bos_token_id,eos=tok.eos_token_id)
     if addon:
-        meta.update(revision=rev,over_limit=info['over_limit'],snapshot='weights_only',budget_gib=budget)
+        meta.update(revision=rev,over_limit=info['over_limit'],snapshot='optimizer_and_master',budget_gib=budget)
     print(meta,flush=True)
     (out/'config-run.json').write_text(json.dumps(meta,indent=2))
     identity=(path.name,n,target,len(rows),count,42,opt.block)
@@ -72,6 +71,9 @@ def main(key,small,*,root=ROOT,addon=False):
     elapsed=done=0
     if resume.exists():
         progress=opt.restore(resume,identity)
+        if addon:
+            torch.cuda.set_rng_state(progress['cuda_rng'])
+            torch.set_rng_state(progress['cpu_rng'])
         elapsed,done=progress['seconds'],progress['tokens']
         lines=log.read_text().splitlines()[:opt.number]
         assert len(lines)==opt.number and json.loads(lines[-1])['tokens']==done
@@ -102,10 +104,10 @@ def main(key,small,*,root=ROOT,addon=False):
             if step%25==0 or step==1:
                 print(record,flush=True)
             if step%1500==0 and step<total:
+                progress=record
                 if addon:
-                    save_weights(model,tok,out,step)
-                else:
-                    opt.save(resume,identity,record)
+                    progress=dict(record,cuda_rng=torch.cuda.get_rng_state(),cpu_rng=torch.get_rng_state())
+                opt.save(resume,identity,progress)
     assert done==n and opt.number==total
     model.config.use_cache=True
     model.save_pretrained(out/'final',max_shard_size='4GB')

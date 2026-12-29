@@ -340,7 +340,7 @@ Intel 在 O1–O3 合计多通过 13 条，在 O0 少通过 8 条，总差值为
 
 [下载器](experiments/addons/download.py) 固定模型版本，按仓库清单校验分片。IQuest 本版本使用分离的 Q/K/V、标准 RoPE、RMSNorm 和 SwiGLU，未启用 QKV 裁剪和滑窗。采用原生 Llama 实现，按分片核对全部参数名和形状。IQuest 使用 BOS 1、EOS 75864，Seed 使用 BOS 0、EOS 2，保留各自的注意力 dropout。
 
-每个进程单卡运行。Liger + BF16 工作权重 + FP32 主权重，分段 AdamW，梯度检查点，单轮全量，微批上限 4、含填充 token 上限 4,096，有效批量 32，学习率 2e-5，预热 200 步后余弦衰减至 2e-6，种子 42。GPU 优化器与权重预算 79 GiB，减少双任务同时运行时的主机内存占用。显存不足时微批降至 1，保持全量。受磁盘容量限制，每 1,500 步滚动保存一份 BF16 权重快照，不保存优化器。任务中断后原启动命令从头训练，已完成的导出会跳过训练。每次训练完成后依次运行官方和本机 GCC HumanEval，各 656 条。
+每个进程单卡运行。Liger + BF16 工作权重 + FP32 主权重，分段 AdamW，梯度检查点，单轮全量，微批上限 4、含填充 token 上限 4,096，有效批量 32，学习率 2e-5，预热 200 步后余弦衰减至 2e-6，种子 42。GPU 优化器与权重预算 79 GiB，减少双任务同时运行时的主机内存占用。显存不足时微批降至 1，保持全量。每 1,500 步保存 FP32 主权重、AdamW 状态和随机数状态。两组写盘互斥，写完原子替换上一份。原启动命令会从最近完整检查点恢复，已完成的导出会跳过训练。每次训练完成后依次运行官方和本机 GCC HumanEval，各 656 条。
 
 以下命令在已完成 A 的缓存及 E 的本机评测集准备后使用。已有后台会话时仅执行状态查询。
 
@@ -355,4 +355,4 @@ tmux new-session -d -s addons-seed '.venv-extra/bin/python -u -m experiments.add
 python3 -m experiments.addons.status
 ```
 
-各任务目录内 `train.log`、`full.jsonl` 记录训练日志和逐步统计，`weights/` 为最近一份中间快照，`final/` 为最终导出，`scores.json` 与 `local/scores.json` 分别对应官方和本机评测。
+各任务目录内 `train.log`、`full.jsonl` 记录训练日志和逐步统计，`resume.pt` 为最近一份中间快照，`final/` 为最终导出，`scores.json` 与 `local/scores.json` 分别对应官方和本机评测。
