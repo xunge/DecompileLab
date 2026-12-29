@@ -25,6 +25,7 @@
 | E · 本机 GCC 复评 | [experiments/local_gcc](experiments/local_gcc) | `runs/local_gcc/<ID>/` |
 | F · Intel 语法对照 | [experiments/intel](experiments/intel) | `runs/intel/q15/` |
 | G · IQuest 与 Seed 全量微调 | [experiments/addons](experiments/addons) | `runs/addons/{iq,seed}-full/` |
+| H · DeepSeek 6.7B Instruct 源码与汇编同步归一化 | [experiments/source_norm](experiments/source_norm) | `runs/source_norm/ds67i-full/` |
 
 根目录的 [prepare.py](prepare.py)、[parquet_local.py](parquet_local.py)、[cache.py](cache.py)、[evaluate.py](evaluate.py) 和 [single_gpu.py](single_gpu.py) 负责共享数据、缓存、评测沙箱和单卡调度。训练代码复用 D 的提示与编码、A 的分批逻辑及 B 的模型加载与损失。根目录另保留 `large_train.py` 和 `scale_eval.py` 两个兼容入口，供迁移前启动的调度进程使用。权重、缓存与日志在 Git 忽略的 `runs/`，小型统计和逐题状态在 [results](results)。
 
