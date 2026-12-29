@@ -1,0 +1,67 @@
+"""Fetch pinned model snapshots, resuming incomplete files and checking Hub digests."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+MODELS=Path('/home/jiang/share/model')
+ROOT=Path('runs/addons')
+REPOS={
+    'iq':('IQuestLab/IQuest-Coder-V1-7B-Instruct','4b9526e2a61b234d3182d0a0909659d668d3b233'),
+    'seed':('ByteDance-Seed/Seed-Coder-8B-Instruct','1c5af72afa21c22c9272a0b60a3a404195e88fcd'),
+}
+
+
+def valid(path,item):
+    if not path.exists() or path.stat().st_size!=item['size']:
+        return False
+    if 'lfs' in item:
+        with path.open('rb') as stream:
+            return hashlib.file_digest(stream,'sha256').hexdigest()==item['lfs']['sha256']
+    prefix=f"blob {item['size']}\0".encode()
+    return hashlib.sha1(prefix+path.read_bytes()).hexdigest()==item['blobId']
+
+
+def main(key):
+    repo,rev=REPOS[key]
+    dst=MODELS/repo.split('/')[1]
+    dst.mkdir(exist_ok=True)
+    ROOT.mkdir(parents=True,exist_ok=True)
+    manifest=ROOT/(key+'.json')
+    if not manifest.exists():
+        url=f'https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true'
+        manifest.write_bytes(subprocess.check_output(['curl','-fsSL','--retry','8','--retry-all-errors',url]))
+    meta=json.loads(manifest.read_text())
+    assert (meta['id'],meta['sha'])==(repo,rev)
+    def fetch(f):
+        name=f['rfilename']
+        final=dst/name
+        if valid(final,f):
+            return
+        if final.exists():
+            raise ValueError(f'Unexpected existing file {final}')
+        tmp=dst/(name+'.part')
+        url=f'https://huggingface.co/{repo}/resolve/{rev}/{name}?download=true'
+        for i in range(100):
+            if not tmp.exists() or tmp.stat().st_size<f['size']:
+                subprocess.run(['curl','-fsSL','--connect-timeout','20','--speed-limit','4096',
+                                '--speed-time','90','-C','-','-o',str(tmp),url])
+            if valid(tmp,f):
+                tmp.replace(final)
+                print('verified',name,flush=True)
+                return
+            if tmp.exists() and tmp.stat().st_size>=f['size']:
+                tmp.unlink()
+            time.sleep(min(i+2,30))
+        raise RuntimeError(name)
+    files=[f for f in meta['siblings'] if '/' not in f['rfilename'] and not f['rfilename'].startswith('.')]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(fetch,sorted(files,key=lambda f:f['size'])))
+    (ROOT/(key+'.verified')).write_text(rev)
+
+
+if __name__=='__main__':
+    main(sys.argv[1])
