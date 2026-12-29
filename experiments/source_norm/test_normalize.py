@@ -31,6 +31,8 @@ def test_cases():
         asm='<jump>:\njne 8 <jump+0x8>\ncall helper@plt\n9: R_X86_64_PLT32 helper-0x4\ncall abs\ncall helper2'
         expected='<func0>:\njne 8 <func0+0x8>\ncall func1@plt\n9: R_X86_64_PLT32 func1-0x4\ncall abs\ncall helper2'
         assert assembly(asm,mapping)==expected
+        # A real ExeBench function named ed jumps to the hexadecimal address ed.
+        assert assembly('jmp ed <ed+0xb8>',{'ed':'func0'})=='jmp ed <func0+0xb8>'
         assert norm.normalize('int bad( {')[1]=='parse'
 
 

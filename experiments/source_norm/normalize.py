@@ -125,7 +125,7 @@ class Normalizer:
 
 # Match symbol positions only. The same spelling may be a register, opcode,
 # offset, or part of a different identifier. Never replace those globally.
-SYMBOL=re.compile(r'(?P<lead><|\bR_X86_64_\w+[ \t]+|^(?:callq?|j\w+)[ \t]+\*?)'
+SYMBOL=re.compile(r'(?P<lead><|\bR_X86_64_\w+[ \t]+|^(?:callq?|j\w+)[ \t]+\*?(?![a-fA-F0-9]+[ \t]+<))'
                   r'(?P<name>[A-Za-z_]\w*)(?=[.@+>\s-]|$)',re.M)
 
 
