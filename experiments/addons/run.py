@@ -31,15 +31,17 @@ def worker(key,stage,batch):
         raise SystemExit(42)
 
 
-def dispatch(key,gpu):
-    folder=ROOT/(key+'-full')
+def dispatch(key,gpu,*,root=ROOT,runner='experiments.addons.run',prerequisites=None):
+    if prerequisites is None:
+        prerequisites=[('download',root/(key+'.verified')),('cache',root/key/'data.json')]
+    folder=root/(key+'-full')
     folder.mkdir(exist_ok=True,parents=True)
     with (folder/'run.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        for suffix,marker in [('download',ROOT/(key+'.verified')),('cache',ROOT/key/'data.json')]:
+        for suffix,marker in prerequisites:
             print(time.ctime(),'waiting',marker,flush=True)
             while not marker.exists():
-                status=ROOT/f'{key}-{suffix}.exit'
+                status=root/f'{key}-{suffix}.exit'
                 if status.exists() and status.read_text().strip()!='0':
                     raise RuntimeError(f'{suffix} failed, see {key}-{suffix}.log')
                 time.sleep(10)
@@ -53,7 +55,7 @@ def dispatch(key,gpu):
                          PYTORCH_ALLOC_CONF='expandable_segments:True')
                 print(time.ctime(),key,gpu,stage,batch,flush=True)
                 with (folder/(stage+'.log')).open('a') as log:
-                    rc=subprocess.call([sys.executable,'-u','-m','experiments.addons.run',key,gpu,
+                    rc=subprocess.call([sys.executable,'-u','-m',runner,key,gpu,
                                         '--stage',stage,'--batch',str(batch)],env=env,
                                        stdout=log,stderr=subprocess.STDOUT)
                 if rc==42:

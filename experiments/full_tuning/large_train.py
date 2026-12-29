@@ -16,7 +16,7 @@ from experiments.full_tuning.large_adam import StagedAdam,verify_cuda_update
 COUNTS={'ds67':6740512768,'ds67i':6740512768,'q7':7615616512}
 
 
-def main(key,small,*,root=ROOT,addon=False):
+def main(key,small,*,root=ROOT,addon=False,training_data=None):
     if torch.cuda.device_count()!=1:
         raise RuntimeError('one visible card required')
     verify_cuda_update()
@@ -40,7 +40,12 @@ def main(key,small,*,root=ROOT,addon=False):
     tok=data.tokenizer(key) if addon else PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
     if key=='ds67i' and (tok.bos_token_id,tok.eos_token_id)!=(32013,32021):
         raise ValueError('Unexpected DeepSeek Instruct tokenizer')
-    rows=list(data.samples(key) if addon else samples(key=='q7',tok.eos_token_id))
+    if training_data is not None:
+        assert not addon and key=='ds67i' and root==training_data.ROOT and root!=ROOT
+        info=json.loads(training_data.META.read_text())
+        rows=list(training_data.samples())
+    else:
+        rows=list(data.samples(key) if addon else samples(key=='q7',tok.eos_token_id))
     micro=1 if small else 4
     groups=plan(micro,42,rows,4096)
     total=len(groups)
@@ -53,6 +58,8 @@ def main(key,small,*,root=ROOT,addon=False):
         assert max(int(x.max()) for x,_ in rows)<cfg.vocab_size
     else:
         assert len(rows)==213642 and total==6677
+    if training_data is not None:
+        assert (len(rows),n,target)==(info['examples'],info['tokens'],info['targets'])
     model,backbone=setup(path,'full',key=='q7',True,config=cfg)
     budget=(76 if small else 79) if addon else (67 if small else 69)
     opt=StagedAdam(model.parameters(),budget_gib=budget)
@@ -63,9 +70,13 @@ def main(key,small,*,root=ROOT,addon=False):
               trainable=count,bos=backbone.config.bos_token_id,eos=tok.eos_token_id)
     if addon:
         meta.update(revision=rev,over_limit=info['over_limit'],snapshot='optimizer_and_master',budget_gib=budget)
+    if training_data is not None:
+        meta.update(training_set=training_data.__name__,data_sha256=info['sha256'])
     print(meta,flush=True)
     (out/'config-run.json').write_text(json.dumps(meta,indent=2))
     identity=(path.name,n,target,len(rows),count,42,opt.block)
+    if training_data is not None:
+        identity+=(info['sha256'],)
     resume=out/'resume.pt'
     log=out/'full.jsonl'
     elapsed=done=0
