@@ -53,7 +53,8 @@ def run(key,batch_size,*,benchmark=EVAL,output=None,framework=None,root=ROOT):
             return generate(framework,rows,batch_size)
     else:
         meta=json.loads((source/'done.json').read_text())
-        assert meta['step']==meta['steps']==6677
+        expected_steps=(meta['examples']+31)//32 if 'revision' in meta else 6677
+        assert meta['step']==meta['steps']==expected_steps
         model,tok=model_and_tokenizer(source,meta)
         config=GenerationConfig(do_sample=False,num_beams=1,max_new_tokens=1024,use_cache=True,
                 bos_token_id=meta['bos'],pad_token_id=tok.pad_token_id,eos_token_id=meta['eos'],

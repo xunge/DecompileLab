@@ -16,12 +16,24 @@ from experiments.full_tuning.large_adam import StagedAdam,verify_cuda_update
 COUNTS={'ds67':6740512768,'ds67i':6740512768,'q7':7615616512}
 
 
-def main(key,small,*,root=ROOT):
+def main(key,small,*,root=ROOT,addon=False):
     if torch.cuda.device_count()!=1:
         raise RuntimeError('one visible card required')
     verify_cuda_update()
     torch.manual_seed(42)
-    path=MODELS/FULL_MODELS[key]
+    cfg=None
+    if addon:
+        from experiments.addons import data
+        from experiments.addons.model import validate
+        from experiments.addons.snapshot import save_weights
+        repo,rev=data.REPOS[key]
+        assert (root/(key+'.verified')).read_text()==rev
+        path=MODELS/repo.split('/')[1]
+        cfg=validate(key)
+        count=data.COUNTS[key]
+    else:
+        path=MODELS/FULL_MODELS[key]
+        count=COUNTS[key]
     out=root/(key+'-full')
     out.mkdir(exist_ok=True)
     if (out/'done.json').exists():
@@ -29,23 +41,32 @@ def main(key,small,*,root=ROOT):
     tok=PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
     if key=='ds67i' and (tok.bos_token_id,tok.eos_token_id)!=(32013,32021):
         raise ValueError('Unexpected DeepSeek Instruct tokenizer')
-    rows=list(samples(key=='q7',tok.eos_token_id))
+    rows=list(data.samples(key) if addon else samples(key=='q7',tok.eos_token_id))
     micro=1 if small else 4
     groups=plan(micro,42,rows,4096)
     total=len(groups)
     n=sum(len(ids) for ids,_ in rows)
     target=sum(len(w) for _,w in rows)
-    assert len(rows)==213642 and total==6677
-    model,backbone=setup(path,'full',key=='q7',True)
-    opt=StagedAdam(model.parameters(),budget_gib=67 if small else 69)
-    assert sum(p.numel() for p in opt.working)==COUNTS[key]
+    if addon:
+        info=json.loads((root/key/'data.json').read_text())
+        assert len(rows)+info['over_limit']==213642 and total==math.ceil(len(rows)/32)
+        assert (n,target)==(info['tokens'],info['targets'])
+        assert max(int(x.max()) for x,_ in rows)<cfg.vocab_size
+    else:
+        assert len(rows)==213642 and total==6677
+    model,backbone=setup(path,'full',key=='q7',True,config=cfg)
+    budget=(76 if small else 79) if addon else (67 if small else 69)
+    opt=StagedAdam(model.parameters(),budget_gib=budget)
+    assert sum(p.numel() for p in opt.working)==count
     meta=dict(key=key,name=path.name,mode='full',micro=micro,cap=4096,checkpointing=True,
               steps=total,examples=len(rows),tokens=n,targets=target,seed=42,
               torch=str(torch.__version__),gpu=os.getenv('CUDA_VISIBLE_DEVICES'),
-              trainable=COUNTS[key],bos=backbone.config.bos_token_id,eos=tok.eos_token_id)
+              trainable=count,bos=backbone.config.bos_token_id,eos=tok.eos_token_id)
+    if addon:
+        meta.update(revision=rev,over_limit=info['over_limit'],snapshot='weights_only',budget_gib=budget)
     print(meta,flush=True)
     (out/'config-run.json').write_text(json.dumps(meta,indent=2))
-    identity=(path.name,n,target,len(rows),COUNTS[key],42,opt.block)
+    identity=(path.name,n,target,len(rows),count,42,opt.block)
     resume=out/'resume.pt'
     log=out/'full.jsonl'
     elapsed=done=0
@@ -81,7 +102,10 @@ def main(key,small,*,root=ROOT):
             if step%25==0 or step==1:
                 print(record,flush=True)
             if step%1500==0 and step<total:
-                opt.save(resume,identity,record)
+                if addon:
+                    save_weights(model,tok,out,step)
+                else:
+                    opt.save(resume,identity,record)
     assert done==n and opt.number==total
     model.config.use_cache=True
     model.save_pretrained(out/'final',max_shard_size='4GB')

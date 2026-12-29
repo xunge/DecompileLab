@@ -13,11 +13,13 @@ from experiments.scaling.scale_config import JOBS,settings
 from experiments.scaling.scale_data import MODELS,ROOT,samples,DATA
 
 
-def setup(path,mode,qwen,gc):
+def setup(path,mode,qwen,gc,*,config=None):
     from liger_kernel.transformers import apply_liger_kernel_to_llama,apply_liger_kernel_to_qwen2
     patch=apply_liger_kernel_to_qwen2 if qwen else apply_liger_kernel_to_llama
     patch(rope=True,rms_norm=True,swiglu=True,cross_entropy=False,fused_linear_cross_entropy=False)
     kwargs=dict(local_files_only=True,dtype=torch.bfloat16,device_map={'':0},attn_implementation='sdpa')
+    if config is not None:
+        kwargs['config']=config
     if mode=='qlora':
         from transformers import BitsAndBytesConfig
         kwargs['quantization_config']=BitsAndBytesConfig(load_in_4bit=True,bnb_4bit_quant_type='nf4',
