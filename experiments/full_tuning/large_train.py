@@ -16,13 +16,13 @@ from experiments.full_tuning.large_adam import StagedAdam,verify_cuda_update
 COUNTS={'ds67':6740512768,'ds67i':6740512768,'q7':7615616512}
 
 
-def main(key,small):
+def main(key,small,*,root=ROOT):
     if torch.cuda.device_count()!=1:
         raise RuntimeError('one visible card required')
     verify_cuda_update()
     torch.manual_seed(42)
     path=MODELS/FULL_MODELS[key]
-    out=ROOT/(key+'-full')
+    out=root/(key+'-full')
     out.mkdir(exist_ok=True)
     if (out/'done.json').exists():
         raise RuntimeError('already completed')
