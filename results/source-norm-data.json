@@ -1,0 +1,15 @@
+{
+  "assembly_changed": 202766,
+  "has_func1": 701,
+  "normalized": 208728,
+  "examples": 213642,
+  "tokens": 140684972,
+  "targets": 30689994,
+  "recheck": 3991,
+  "ambiguous": 23,
+  "parse": 589,
+  "unchanged": 102,
+  "indirect": 172,
+  "length": 37,
+  "sha256": "2e5208333a572a8d8ac18a628ceaaa0d856fa5b3d8ae701e61ac4f0f422009e0"
+}

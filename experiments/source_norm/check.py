@@ -47,8 +47,11 @@ def check_training():
     assert sum(len(w) for ids,w in rows)==info['targets']
     groups=plan(4,42,rows,4096)
     assert len(groups)==6677
-    assert all(sum(map(len,g))==32 for g in groups[:-1])
-    assert sum(map(len,groups[-1]))==10
+    # Baseline shuffles 8-row chunks before collecting four per update.
+    # Its short 2-row chunk falls in update 429, not in the final group.
+    sizes=[sum(map(len,g)) for g in groups]
+    assert sum(sizes)==len(rows)
+    assert [(i,n) for i,n in enumerate(sizes,1) if n!=32]==[(429,26),(6677,16)]
     assert all(1<=len(b)<=4 and len(b)*max(len(x) for x,_ in b)<=4096 for g in groups for b in g)
     print('validated',len(rows),'examples',len(groups),'updates',flush=True)
 
