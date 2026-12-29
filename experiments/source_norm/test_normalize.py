@@ -9,6 +9,12 @@ def test_cases():
         header(p)
         norm=Normalizer(p)
         cases=[
+            ('int invoke(int (*cb)(int),int x){return cb(x);}',
+             'int func0(int (*arg0)(int),int arg1){return arg0(arg1);}'),
+            ('int sum(void){int a[3]={1,2,3};return a[0]+a[2];}',
+             'int func0(void){int var0[3]={1,2,3};return var0[0]+var0[2];}'),
+            ('int foo(int a){int arg0=4;return a+arg0;}',
+             'int func0(int arg0){int var0=4;return arg0+var0;}'),
             ('int check(int ch){return isalpha(ch);}',
              'int func0(int arg0){return isalpha(arg0);}'),
             ('int rec(int x){int y=x; {int x=3;y+=x;} return x?rec(x-1):y;}',
