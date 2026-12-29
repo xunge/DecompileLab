@@ -24,6 +24,7 @@
 | D · 函数改名与损失加权消融 | [experiments/ablation](experiments/ablation) | `runs/{base,alias,evidence,both}/` |
 | E · 本机 GCC 复评 | [experiments/local_gcc](experiments/local_gcc) | `runs/local_gcc/<ID>/` |
 | F · Intel 语法对照 | [experiments/intel](experiments/intel) | `runs/intel/q15/` |
+| G · IQuest 与 Seed 全量微调 | [experiments/addons](experiments/addons) | `runs/addons/{iq,seed}-full/` |
 
 根目录的 [prepare.py](prepare.py)、[parquet_local.py](parquet_local.py)、[cache.py](cache.py)、[evaluate.py](evaluate.py) 和 [single_gpu.py](single_gpu.py) 负责共享数据、缓存、评测沙箱和单卡调度。训练代码复用 D 的提示与编码、A 的分批逻辑及 B 的模型加载与损失。根目录另保留 `large_train.py` 和 `scale_eval.py` 两个兼容入口，供迁移前启动的调度进程使用。权重、缓存与日志在 Git 忽略的 `runs/`，小型统计和逐题状态在 [results](results)。
 
@@ -326,3 +327,32 @@ CUDA_VISIBLE_DEVICES="$gpu" HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NU
 | Intel | 92 | 52 | 46 | 42 | 232 | 35.37% | 35.37% |
 
 Intel 在 O1–O3 合计多通过 13 条，在 O0 少通过 8 条，总差值为 **+0.76 个百分点**，95% 配对置信区间为 **[−2.59, +4.12]** 个百分点。两组都只有一个训练种子。Intel 训练耗时 2:34:35，AT&T 为 1:25:03。两次运行的负载未受控，不能把耗时差归因于语法。[配对统计](results/intel-comparison.json)
+
+
+## G · IQuest 与 Seed 全量微调
+
+新增实验独立于前 18 组结果快照。两组从各自官方 Instruct 权重出发，使用实验 C 的 AT&T 提示、模型原生分词器和相同长度限制，不套聊天模板。对 ExeBench 基线样本重新分词，超过 4,096 token 时跳过整条，不截断源码。
+
+| ID | 官方仓库 | GPU | 样本数 | 超长排除 | 总 token | 更新步数 | 官方 Pass@1 | 本机 Pass@1 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| iq | [IQuestLab/IQuest-Coder-V1-7B-Instruct](https://huggingface.co/IQuestLab/IQuest-Coder-V1-7B-Instruct) | 0 | 213,577 | 65 | 136,297,953 | 6,675 | — | — |
+| seed | [ByteDance-Seed/Seed-Coder-8B-Instruct](https://huggingface.co/ByteDance-Seed/Seed-Coder-8B-Instruct) | 1 | 213,642 | 0 | 123,480,497 | 6,677 | — | — |
+
+[下载器](experiments/addons/download.py) 固定模型版本，按仓库清单校验分片。IQuest 本版本使用分离的 Q/K/V、标准 RoPE、RMSNorm 和 SwiGLU，未启用 QKV 裁剪和滑窗。采用原生 Llama 实现，按分片核对全部参数名和形状。IQuest 使用 BOS 1、EOS 75864，Seed 使用 BOS 0、EOS 2，保留各自的注意力 dropout。
+
+每个进程单卡运行。Liger + BF16 工作权重 + FP32 主权重，分段 AdamW，梯度检查点，单轮全量，微批上限 4、含填充 token 上限 4,096，有效批量 32，学习率 2e-5，预热 200 步后余弦衰减至 2e-6，种子 42。GPU 优化器与权重预算 79 GiB，减少双任务同时运行时的主机内存占用。显存不足时微批降至 1，保持全量。受磁盘容量限制，每 1,500 步滚动保存一份 BF16 权重快照，不保存优化器。任务中断后原启动命令从头训练，已完成的导出会跳过训练。每次训练完成后依次运行官方和本机 GCC HumanEval，各 656 条。
+
+以下命令在已完成 A 的缓存及 E 的本机评测集准备后使用。已有后台会话时仅执行状态查询。
+
+```bash
+for key in iq seed; do
+    python3 -m experiments.addons.download "$key" || break
+    RAYON_NUM_THREADS=10 .venv-extra/bin/python -m experiments.addons.data "$key" || break
+done
+CUDA_VISIBLE_DEVICES="" .venv-extra/bin/python -m experiments.addons.check
+tmux new-session -d -s addons-iq '.venv-extra/bin/python -u -m experiments.addons.run iq 0 >>runs/addons/iq-controller.log 2>&1'
+tmux new-session -d -s addons-seed '.venv-extra/bin/python -u -m experiments.addons.run seed 1 >>runs/addons/seed-controller.log 2>&1'
+python3 -m experiments.addons.status
+```
+
+各任务目录内 `train.log`、`full.jsonl` 记录训练日志和逐步统计，`weights/` 为最近一份中间快照，`final/` 为最终导出，`scores.json` 与 `local/scores.json` 分别对应官方和本机评测。
