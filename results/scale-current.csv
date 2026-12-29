@@ -1,4 +1,5 @@
 key,name,mode,status_all,status_O0,status_O1,status_O2,status_O3,status_pct,audited_all,audited_O0,audited_O1,audited_O2,audited_O3,audited_pct
+ds67i-full,deepseek-coder-6.7b-instruct,full,331,109,74,77,71,50.46,331,109,74,77,71,50.46
 q32,Qwen2.5-Coder-32B,lora,312,111,68,65,68,47.56,311,111,68,65,67,47.41
 ds67-full,deepseek-coder-6.7b-base,full,311,108,64,71,68,47.41,310,108,63,71,68,47.26
 q7-full,Qwen2.5-Coder-7B-Instruct,full,305,113,60,68,64,46.49,305,113,60,68,64,46.49
