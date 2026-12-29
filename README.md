@@ -1,10 +1,16 @@
-# ExeBench 汇编到 C 的微调实验
+# DecompileLab · ExeBench 汇编到 C 的微调实验
 
 [所有模型的重训命令、权重校验与断点恢复](RECOVERY.md)
 
 本项目用 ExeBench 构建汇编与 C 函数对，比较训练框架、模型规模和微调方式，在 GCC HumanEval-Decompile 上评测。每个训练任务只使用一张卡。
 
-**2026-12-28 结果快照**　已完成 6 组框架对比和 10 组模型评测。Qwen2.5-Coder-32B LoRA 首次通过 312/656，DeepSeek-Coder-6.7B-Base 全量通过 311/656，两者只差 1 条。DeepSeek 6.7B 全量比同模型 LoRA 多通过 108 条，提升 **16.46 个百分点**。单种子结果不足以判断一条样本的差距是否稳定。
+**2026-12-29 更新**　18 组单轮训练、导出和对应评测全部完成。**DeepSeek-Coder-6.7B-Instruct 全量微调**在两套 AT&T 输入上均排名第一。官方汇编通过 **331/656（50.46%）**，本机 GCC 13.3 汇编通过 **332/656（50.61%）**，两组首次通过的样本都通过了三次复核。
+
+- **Base 与 Instruct**　同为 6.7B 全量微调，Instruct 在官方输入多通过 20 条（+3.05 个百分点），在本机输入多通过 7 条（+1.07 个百分点）。本轮 Instruct 训练耗时 12 小时 33 分 25 秒，平均 3,152 token/s，峰值分配显存 71.00 GiB。
+- **全量与 LoRA**　官方输入上，DeepSeek 6.7B Base 全量比 LoRA 多通过 108 条（+16.46 个百分点），Qwen 7B Instruct 多通过 76 条（+11.59 个百分点）。
+- **Intel 与 AT&T**　Qwen 1.5B 在本机匹配语法的评测中，Intel 多通过 5 条。配对置信区间覆盖零，暂不能判断哪种语法更好。
+
+[18 组训练与评测统计](results/all-models.csv) · [本机逐题结果](results/local-gcc-cases.csv) · [权重校验清单](results/exports-20261229.sha256)
 
 [评测汇总](#评测汇总) · [环境与数据](#环境与数据) · [执行命令](#执行命令) · [进度与恢复](#进度与恢复)
 
@@ -16,6 +22,8 @@
 | B · 八模型 Liger + Master | [experiments/scaling](experiments/scaling) | `runs/scale/<ID>/` |
 | C · 6.7B 与 7B 全量对照、跨模型汇总 | [experiments/full_tuning](experiments/full_tuning) | `runs/scale/{ds67-full,q7-full,ds67i-full}/` |
 | D · 函数改名与损失加权消融 | [experiments/ablation](experiments/ablation) | `runs/{base,alias,evidence,both}/` |
+| E · 本机 GCC 复评 | [experiments/local_gcc](experiments/local_gcc) | `runs/local_gcc/<ID>/` |
+| F · Intel 语法对照 | [experiments/intel](experiments/intel) | `runs/intel/q15/` |
 
 根目录的 [prepare.py](prepare.py)、[parquet_local.py](parquet_local.py)、[cache.py](cache.py)、[evaluate.py](evaluate.py) 和 [single_gpu.py](single_gpu.py) 负责共享数据、缓存、评测沙箱和单卡调度。训练代码复用 D 的提示与编码、A 的分批逻辑及 B 的模型加载与损失。根目录另保留 `large_train.py` 和 `scale_eval.py` 两个兼容入口，供迁移前启动的调度进程使用。权重、缓存与日志在 Git 忽略的 `runs/`，小型统计和逐题状态在 [results](results)。
 
@@ -52,6 +60,7 @@
 
 | ID | 模型 | 方式 | O0 | O1 | O2 | O3 | 首次 | Pass@1 | 复核 | 复核率 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ds67i-full | DeepSeek-Coder-6.7B-Instruct | 全量 | 109 | 74 | 77 | 71 | 331 | 50.46% | 331 | 50.46% |
 | q32 | Qwen2.5-Coder-32B | LoRA | 111 | 68 | 65 | 68 | 312 | 47.56% | 311 | 47.41% |
 | ds67-full | DeepSeek-Coder-6.7B-Base | 全量 | 108 | 64 | 71 | 68 | 311 | 47.41% | 310 | 47.26% |
 | q7-full | Qwen2.5-Coder-7B-Instruct | 全量 | 113 | 60 | 68 | 64 | 305 | 46.49% | 305 | 46.49% |
@@ -63,9 +72,33 @@
 | liger | DeepSeek-Coder-1.3B-Base | 全量 | 82 | 44 | 43 | 43 | 212 | 32.32% | 209 | 31.86% |
 | ds67 | DeepSeek-Coder-6.7B-Base | LoRA | 78 | 39 | 45 | 41 | 203 | 30.95% | 203 | 30.95% |
 | q05 | Qwen2.5-Coder-0.5B-Instruct | 全量 | 55 | 28 | 21 | 23 | 127 | 19.36% | 126 | 19.21% |
-| ds67i-full | DeepSeek-Coder-6.7B-Instruct | 全量训练中 | — | — | — | — | — | — | — | — |
 
 [B、C 已评模型 CSV](results/scale-current.csv) · [656 条逐题状态](results/scale-current-cases.csv) · [八模型配置](results/SCALE.md) · [全量训练与评测细节](results/AFTER_SCALE.md)。旧版 `scale-seven*.csv` 保留为首批七模型快照。
+
+### 全部实验的训练耗时和两套输入对比
+
+按本机首次通过率排序。两套输入共用 164 道题及其测试，差别在于使用官方预生成汇编或本机重新编译的汇编。17 组 AT&T 模型均跑了两套输入。Intel 只评测本机 Intel 汇编。差值按未四舍五入的通过数计算，单位为百分点。训练耗时含中间检查点写盘，不含排队、加载、导出、评测和中断重跑的开销。
+
+| ID | 训练时长（时:分:秒） | 官方 Pass@1 | 本机 Pass@1 | 本机复核率 | 本机减官方 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ds67i-full | 12:33:25 | 50.46% | 50.61% | 50.61% | +0.15 |
+| ds67-full | 11:05:36 | 47.41% | 49.54% | 49.39% | +2.13 |
+| q7-full | 10:46:46 | 46.49% | 48.93% | 48.93% | +2.44 |
+| q32 | 24:57:41 | 47.56% | 48.63% | 48.48% | +1.07 |
+| q14 | 07:26:00 | 44.82% | 44.97% | 44.97% | +0.15 |
+| q3 | 03:07:41 | 37.96% | 40.85% | 40.70% | +2.90 |
+| q15-intel | 02:34:35 | — | 35.37% | 35.37% | — |
+| q15 | 01:25:03 | 35.06% | 34.60% | 34.60% | -0.46 |
+| ds13 | 01:29:21 | 34.60% | 33.99% | 33.54% | -0.61 |
+| torch | 01:57:58 | 32.16% | 33.99% | 33.54% | +1.83 |
+| liger | 01:43:41 | 32.32% | 33.84% | 33.08% | +1.52 |
+| accelerate | 02:00:52 | 31.86% | 33.84% | 33.38% | +1.98 |
+| colossal | 01:58:11 | 30.95% | 33.38% | 32.77% | +2.44 |
+| q7 | 03:48:10 | 34.91% | 32.62% | 32.47% | -2.29 |
+| deepspeed | 01:56:31 | 30.64% | 32.62% | 32.16% | +1.98 |
+| master | 01:44:54 | 32.01% | 31.86% | 31.25% | -0.15 |
+| ds67 | 04:20:21 | 30.95% | 30.49% | 30.49% | -0.46 |
+| q05 | 00:36:31 | 19.36% | 20.43% | 20.43% | +1.07 |
 
 ### D · 1.3B Base 消融
 
@@ -244,6 +277,8 @@ python3 -m experiments.local_gcc.build
 tmux new-session -d -s local-gcc-eval 'python3 -u -m experiments.local_gcc.queue >>runs/local_gcc/queue.log 2>&1; echo $? >runs/local_gcc/queue.exit'
 tail -n 10 runs/local_gcc/queue.log
 cat runs/local_gcc/comparison.csv
+# 所有实验完成后，核对逐题预测并更新公开汇总和本机逐题表
+python3 -m experiments.local_gcc.export
 ```
 
 表中 official_pass、local_pass、local_audited 为 656 条中的通过数，delta_pp 为本机首次通过率减官方首次通过率的百分点差。各优化级别分母均为 164。空白表示暂无成绩。中断后保留目录并重启队列即可跳过完整结果、续评部分预测。
@@ -285,7 +320,9 @@ CUDA_VISIBLE_DEVICES="$gpu" HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OMP_NU
 
 训练样本保存在 `runs/intel/intel.jsonl`，训练实际读取 `runs/intel/qwen.bin`。两组分别用本机 GCC 构建的对应语法评测 164 题 × 4 个优化等级。比较 `runs/local_gcc/q15/` 与 `runs/intel/q15/` 的逐题输出，结果写入 `runs/intel/comparison.json`。正差值代表 Intel 更高。置信区间按题号成组重采样 10,000 次，不包含随机种子波动。原版汇编的 35.06% 仅作历史参考。
 
-| 输入语法 | 本机 GCC 首次通过率 | 复核率 |
-| --- | ---: | ---: |
-| AT&T | — | — |
-| Intel | — | — |
+| 输入语法 | O0 | O1 | O2 | O3 | 首次通过 | Pass@1 | 复核率 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AT&T | 100 | 45 | 42 | 40 | 227 | 34.60% | 34.60% |
+| Intel | 92 | 52 | 46 | 42 | 232 | 35.37% | 35.37% |
+
+Intel 在 O1–O3 合计多通过 13 条，在 O0 少通过 8 条，总差值为 **+0.76 个百分点**，95% 配对置信区间为 **[−2.59, +4.12]** 个百分点。两组都只有一个训练种子。Intel 训练耗时 2:34:35，AT&T 为 1:25:03。两次运行的负载未受控，不能把耗时差归因于语法。[配对统计](results/intel-comparison.json)

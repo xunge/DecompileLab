@@ -1,6 +1,6 @@
 # 模型保留、重训与恢复
 
-2026-12-29 盘点了 17 份已完成的导出和 1 个在训任务。仅统计保存权重的完整单轮实验，排除短测、CPU 验证和未执行的消融。训练代码与配置对应 Git 提交 `d4eac3b`，LLM4Decompile 版本为 `85b364bf093eb2ee4f3687cfe38a203fca89f23e`。
+2026-12-29 盘点了 18 份已完成的导出。仅统计保存权重的完整单轮实验，排除短测、CPU 验证和未执行的消融。训练代码与配置对应 Git 提交 `d4eac3b`，LLM4Decompile 版本为 `85b364bf093eb2ee4f3687cfe38a203fca89f23e`。
 
 ## 清理前先确认恢复目标
 
@@ -25,7 +25,7 @@ sha256sum -c results/training-inputs.sha256
 df -h .
 ```
 
-导出清单覆盖盘点时已完成的 17 份模型，含权重及相关配置共 98 个文件。ds67i-full 完成后另行校验。训练清单包含本机缓存元数据，重建时文件时间戳可能改变。原始数据制备、上游检出与环境重建参见 [README](README.md)。勿删除 `runs/upstream`、训练缓存、`*.json`、`*.jsonl` 和日志，也不要对整个项目递归删除所有 `.pt`、`.bin` 或 `.tmp` 文件。
+导出清单覆盖盘点时已完成的 18 份模型，含权重及相关配置共 108 个文件。训练清单包含本机缓存元数据，重建时文件时间戳可能改变。原始数据制备、上游检出与环境重建参见 [README](README.md)。勿删除 `runs/upstream`、训练缓存、`*.json`、`*.jsonl` 和日志，也不要对整个项目递归删除所有 `.pt`、`.bin` 或 `.tmp` 文件。
 
 ## 逐模型重训命令
 
@@ -71,7 +71,7 @@ python3 retrain.py q15 --gpu 1 --tag repeat2
 | q32 | Qwen2.5-Coder-32B | LoRA | 4 / 4096 | `python3 retrain.py q32 --gpu 0` |
 | ds67-full | deepseek-coder-6.7b-base | 全量 | 4 / 4096 | `python3 retrain.py ds67-full --gpu 1` |
 | q7-full | Qwen2.5-Coder-7B-Instruct | 全量 | 4 / 4096 | `python3 retrain.py q7-full --gpu 0` |
-| ds67i-full | deepseek-coder-6.7b-instruct | 全量，盘点时在训 | 4 / 4096 | `python3 retrain.py ds67i-full --gpu 1` |
+| ds67i-full | deepseek-coder-6.7b-instruct | 全量 | 4 / 4096 | `python3 retrain.py ds67i-full --gpu 1` |
 
 共用 213,642 条样本、1 epoch、6,677 步、seed 42、有效批量 32、最大长度 4,096、峰值学习率 2e-5、200 步预热后余弦衰减至 2e-6。LoRA 的 rank 为 32，alpha 为 64，dropout 为 0。q32 及三组大模型全量开启梯度检查点。Intel 训练同时需要两种语法的缓存，以便对齐每一步的源码标签。
 
@@ -79,7 +79,7 @@ python3 retrain.py q15 --gpu 1 --tag repeat2
 
 六框架和大模型全量使用 resume.pt，B 组和 Intel 使用 full.pt 或 lora.pt。每 1,500 步写盘，6,000 步的快照不等同于 6,677 步的最终导出。大模型全量续训还会读取 full.jsonl。若要保留从中间步骤继续的能力，请备份完整任务目录。
 
-盘点时 `runs/scale/ds67i-full/` 正在写检查点，整个目录保留。仅在原训练已中断且进程已退出时，使用以下原目录命令恢复。不要在原进程运行时重复启动。
+以下以已完成的 ds67i-full 为例。仅在原训练已中断且进程已退出时，使用以下原目录命令恢复。不要在原进程运行时重复启动。
 
 ```bash
 .venv-extra/bin/python -m experiments.full_tuning.after_scale train --gpu 1 ds67i-full
