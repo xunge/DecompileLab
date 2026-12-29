@@ -11,8 +11,8 @@ MODELS=Path('/home/jiang/share/model')
 ROOT=Path('runs/addons')
 REPOS={
     'jt':('JT-LM/JT-Coder-8B-Instruct','9160d51e9acaae266cfef8493ea25d15e7ed6904'),
-    'yi':('01-ai/Yi-Coder-9B','bc6e63fd26a654ee42dba737a553310bfa01dc5d'),
-    'gemma':('google/codegemma-7b','2ec970089fe8f083d10d1ce6bac30538ac4badaa'),
+    'yi-it':('01-ai/Yi-Coder-9B-Chat','356a1f8d4e4a606d0b879e54191ca809918576b8'),
+    'gemma-it':('google/codegemma-7b-it','078cdc51070553d1636d645c9a238f3b0914459a'),
     'iq':('IQuestLab/IQuest-Coder-V1-7B-Instruct','4b9526e2a61b234d3182d0a0909659d668d3b233'),
     'seed':('ByteDance-Seed/Seed-Coder-8B-Instruct','1c5af72afa21c22c9272a0b60a3a404195e88fcd'),
 }
@@ -26,6 +26,23 @@ def valid(path,item):
             return hashlib.file_digest(stream,'sha256').hexdigest()==item['lfs']['sha256']
     prefix=f"blob {item['size']}\0".encode()
     return hashlib.sha1(prefix+path.read_bytes()).hexdigest()==item['blobId']
+
+
+def download_file(key,url,tmp):
+    cmd=['curl','-fsSL','--proto','=https','--connect-timeout','20','--speed-limit','4096',
+         '--speed-time','90','-C','-','-o',str(tmp),url]
+    if key!='gemma-it':
+        return subprocess.run(cmd)
+    from huggingface_hub import get_token
+    while True:
+        token=get_token()
+        if token:
+            auth='header = "Authorization: Bearer '+token+'"'
+            result=subprocess.run(cmd+['-K','-','-w','%{http_code}'],input=auth,text=True,stdout=subprocess.PIPE)
+            if result.stdout not in ('401','403'):
+                return result
+        print('Waiting for Hugging Face login and CodeGemma IT access',flush=True)
+        time.sleep(60)
 
 
 def main(key):
@@ -50,8 +67,7 @@ def main(key):
         url=f'https://huggingface.co/{repo}/resolve/{rev}/{name}?download=true'
         for i in range(100):
             if not tmp.exists() or tmp.stat().st_size<f['size']:
-                subprocess.run(['curl','-fsSL','--connect-timeout','20','--speed-limit','4096',
-                                '--speed-time','90','-C','-','-o',str(tmp),url])
+                download_file(key,url,tmp)
             if valid(tmp,f):
                 tmp.replace(final)
                 print('verified',name,flush=True)
