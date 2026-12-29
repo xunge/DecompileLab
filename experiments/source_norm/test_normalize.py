@@ -9,6 +9,8 @@ def test_cases():
         header(p)
         norm=Normalizer(p)
         cases=[
+            ('int check(int ch){return isalpha(ch);}',
+             'int func0(int arg0){return isalpha(arg0);}'),
             ('int rec(int x){int y=x; {int x=3;y+=x;} return x?rec(x-1):y;}',
              'int func0(int arg0){int var0=arg0; {int var1=3;var0+=var1;} return arg0?func0(arg0-1):var0;}'),
             ('void f(char *s){char b[3]={0,1,2}; memcpy(b,s,2); printf("中文 s %s",b); /* s */}',

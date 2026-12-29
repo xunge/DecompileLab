@@ -1,5 +1,7 @@
 """Rename C declarations and bound uses, with byte offsets from libclang 18."""
 from collections import Counter
+from ctypes import byref,c_uint
+from clang import cindex
 from pathlib import Path
 import re
 import subprocess
@@ -68,9 +70,16 @@ class Normalizer:
             name=target.spelling
             if not name or not IDENT.fullmatch(name.encode()):
                 continue
-            if target.kind==K.FUNCTION_DECL and (name in self.system or name.startswith('__builtin_')):
+            if target.kind==K.FUNCTION_DECL and (name in self.system or name.startswith(
+                    ('__builtin_','__sync_','__atomic_')) or target.location.offset==c.location.offset and kind in REFS):
                 continue
-            offset=c.location.offset
+            # Get the written argument location for macros like isalpha(x).
+            written=c_uint()
+            f=cindex.c_object_p()
+            cindex.conf.lib.clang_getSpellingLocation(c.location,byref(f),None,None,byref(written))
+            if not f or cindex.File(f).name!=FILE:
+                return src,'indirect'
+            offset=written.value
             token=IDENT.match(raw,offset)
             if not token or token[0]!=name.encode() or (offset and raw[offset-1:offset].isalnum()):
                 # Macro expansions can point at the macro rather than its argument.
