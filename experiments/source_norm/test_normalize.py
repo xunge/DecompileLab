@@ -1,6 +1,6 @@
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from experiments.source_norm.normalize import Normalizer,header
+from experiments.source_norm.normalize import Normalizer,header,assembly
 
 
 def test_cases():
@@ -24,6 +24,13 @@ def test_cases():
         for before,after in cases:
             result=norm.normalize(before)
             assert result==(after,'normalized'),result
+        mapping={}
+        src='int jump(int n){extern int helper(int);return helper(n)+abs(n);}'
+        assert norm.normalize(src,mapping)[0]=='int func0(int arg0){extern int func1(int);return func1(arg0)+abs(arg0);}'
+        assert mapping=={'jump':'func0','helper':'func1'}
+        asm='<jump>:\njne 8 <jump+0x8>\ncall helper@plt\n9: R_X86_64_PLT32 helper-0x4\ncall abs\ncall helper2'
+        expected='<func0>:\njne 8 <func0+0x8>\ncall func1@plt\n9: R_X86_64_PLT32 func1-0x4\ncall abs\ncall helper2'
+        assert assembly(asm,mapping)==expected
         assert norm.normalize('int bad( {')[1]=='parse'
 
 

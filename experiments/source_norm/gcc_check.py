@@ -15,7 +15,7 @@ FLAGS=['gcc','-std=gnu11','-Werror=implicit-function-declaration','-Werror=impli
 
 def check(item):
     header,line=item
-    key,src,status=json.loads(line)
+    key,src,status,_=json.loads(line)
     if status!='normalized':
         return
     result=subprocess.run(FLAGS+['-include',header,'-x','c','-fsyntax-only','-'],input=src,
@@ -30,7 +30,7 @@ def main():
         path=Path(d)/'common.h'
         path.write_text(PRELUDE)
         subprocess.run(FLAGS+['-x','c-header',str(path),'-o',str(path)+'.gch'],check=True)
-        with ProcessPoolExecutor(24) as pool,(ROOT/'transformed.jsonl').open() as rows:
+        with ProcessPoolExecutor(24) as pool,(ROOT/'mapped.jsonl').open() as rows:
             total=0
             while batch:=list(islice(rows,8192)):
                 for failed in pool.map(check,((str(path),line) for line in batch),chunksize=24):

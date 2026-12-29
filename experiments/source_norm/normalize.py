@@ -50,13 +50,14 @@ class Normalizer:
         if not any(d.severity>=3 for d in tu.diagnostics):
             return tu
 
-    def normalize(self,src):
+    def normalize(self,src,symbols=None):
         tu=self.parse(src)
         if tu is None:
             return src,'parse'
         raw=src.encode()
         decls={}
         uses={}
+        linked=set()
         for c in tu.cursor.walk_preorder():
             kind=c.kind
             if kind in KINDS:
@@ -85,6 +86,9 @@ class Normalizer:
                 # Macro expansions can point at the macro rather than its argument.
                 return src,'indirect'
             key=(target.location.offset,target.kind.value)
+            if target.kind==K.FUNCTION_DECL or (target.kind==K.VAR_DECL and
+                    target.storage_class in (cindex.StorageClass.EXTERN,cindex.StorageClass.STATIC)):
+                linked.add(key)
             decls[key]=(KINDS[target.kind],name)
             if offset in uses and uses[offset]!=key:
                 return src,'ambiguous'
@@ -108,4 +112,25 @@ class Normalizer:
             return src,'unchanged'
         if self.parse(out) is None:
             return src,'recheck'
+        if symbols is not None:
+            mapping={}
+            for key in sorted(linked):
+                old=decls[key][1]
+                if old in mapping and mapping[old]!=names[key]:
+                    return src,'ambiguous'
+                mapping[old]=names[key]
+            symbols.update(mapping)
         return out,'normalized'
+
+
+# Match symbol positions only. The same spelling may be a register, opcode,
+# offset, or part of a different identifier. Never replace those globally.
+SYMBOL=re.compile(r'(?P<lead><|\bR_X86_64_\w+[ \t]+|^(?:callq?|j\w+)[ \t]+\*?)'
+                  r'(?P<name>[A-Za-z_]\w*)(?=[.@+>\s-]|$)',re.M)
+
+
+def assembly(asm,symbols):
+    def replace(m):
+        name=m['name']
+        return m['lead']+symbols.get(name,name)
+    return SYMBOL.sub(replace,asm)

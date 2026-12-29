@@ -16,15 +16,16 @@ def init(path):
 
 def transform(line):
     pair=json.loads(line)
-    src,status=norm.normalize(pair['src'])
-    return json.dumps([pair['key'],src,status],ensure_ascii=False)+'\n',status
+    symbols={}
+    src,status=norm.normalize(pair['src'],symbols)
+    return json.dumps([pair['key'],src,status,symbols],ensure_ascii=False)+'\n',status
 
 
 def main(jobs):
     path=ROOT/'headers.pch'
     header(path)
     stats=Counter()
-    tmp=ROOT/'transformed.tmp'
+    tmp=ROOT/'mapped.tmp'
     with ProcessPoolExecutor(jobs,initializer=init,initargs=(path,)) as pool, \
             Path('runs/pairs.jsonl').open() as lines,tmp.open('w') as out:
         while batch:=list(islice(lines,8192)):
@@ -34,7 +35,7 @@ def main(jobs):
             out.flush()
             print(sum(stats.values()),stats,flush=True)
     assert sum(stats.values())==216985
-    tmp.replace(ROOT/'transformed.jsonl')
+    tmp.replace(ROOT/'mapped.jsonl')
 
 
 if __name__=='__main__':
