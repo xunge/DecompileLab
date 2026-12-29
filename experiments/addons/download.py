@@ -10,6 +10,9 @@ import time
 MODELS=Path('/home/jiang/share/model')
 ROOT=Path('runs/addons')
 REPOS={
+    'jt':('JT-LM/JT-Coder-8B-Instruct','9160d51e9acaae266cfef8493ea25d15e7ed6904'),
+    'yi':('01-ai/Yi-Coder-9B','bc6e63fd26a654ee42dba737a553310bfa01dc5d'),
+    'gemma':('google/codegemma-7b','2ec970089fe8f083d10d1ce6bac30538ac4badaa'),
     'iq':('IQuestLab/IQuest-Coder-V1-7B-Instruct','4b9526e2a61b234d3182d0a0909659d668d3b233'),
     'seed':('ByteDance-Seed/Seed-Coder-8B-Instruct','1c5af72afa21c22c9272a0b60a3a404195e88fcd'),
 }
