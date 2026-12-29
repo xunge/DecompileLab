@@ -20,6 +20,9 @@ def model_and_tokenizer(out,meta):
     where=MODELS/meta['name'] if adapter else path
     model=AutoModelForCausalLM.from_pretrained(where,dtype=torch.bfloat16,device_map={'':0},
             local_files_only=True,attn_implementation='sdpa')
+    if getattr(model.config,'jiutian_norm',False):
+        from experiments.addons.model import apply_jt_norm
+        apply_jt_norm(model)
     if adapter:
         from peft import PeftModel
         model=PeftModel.from_pretrained(model,path,is_trainable=False,autocast_adapter_dtype=False,

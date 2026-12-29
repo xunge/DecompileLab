@@ -37,7 +37,7 @@ def main(key,small,*,root=ROOT,addon=False):
     out.mkdir(exist_ok=True)
     if (out/'done.json').exists():
         raise RuntimeError('already completed')
-    tok=PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
+    tok=data.tokenizer(key) if addon else PreTrainedTokenizerFast.from_pretrained(path,local_files_only=True)
     if key=='ds67i' and (tok.bos_token_id,tok.eos_token_id)!=(32013,32021):
         raise ValueError('Unexpected DeepSeek Instruct tokenizer')
     rows=list(data.samples(key) if addon else samples(key=='q7',tok.eos_token_id))

@@ -15,8 +15,8 @@ def status(key):
             stages.append(f'{suffix} failed, check {code.with_suffix(".log")}')
     if not (ROOT/(key+'.verified')).exists() and manifest.exists():
         sizes={f['rfilename']:f['size'] for f in json.loads(manifest.read_text())['siblings']
-               if f['rfilename'].endswith('.safetensors')}
-        got=sum(f.stat().st_size for f in model.glob('*.safetensors*')
+               if f['rfilename'].endswith(('.safetensors','.bin'))}
+        got=sum(f.stat().st_size for f in model.glob('*')
                 if f.name.removesuffix('.part') in sizes)
         stages.append(f'download {got/1e9:.2f}/{sum(sizes.values())/1e9:.2f} GB, verification pending')
     elif (folder/'done.json').exists():

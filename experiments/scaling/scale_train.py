@@ -15,8 +15,14 @@ from experiments.scaling.scale_data import MODELS,ROOT,samples,DATA
 
 def setup(path,mode,qwen,gc,*,config=None):
     from liger_kernel.transformers import apply_liger_kernel_to_llama,apply_liger_kernel_to_qwen2
-    patch=apply_liger_kernel_to_qwen2 if qwen else apply_liger_kernel_to_llama
-    patch(rope=True,rms_norm=True,swiglu=True,cross_entropy=False,fused_linear_cross_entropy=False)
+    options=dict(rope=True,cross_entropy=False,fused_linear_cross_entropy=False)
+    kind=getattr(config,'model_type',None)
+    if kind=='gemma':
+        from liger_kernel.transformers import apply_liger_kernel_to_gemma
+        apply_liger_kernel_to_gemma(rms_norm=True,geglu=True,**options)
+    else:
+        patch=apply_liger_kernel_to_qwen2 if qwen or kind=='qwen2' else apply_liger_kernel_to_llama
+        patch(rms_norm=not getattr(config,'jiutian_norm',False),swiglu=True,**options)
     kwargs=dict(local_files_only=True,dtype=torch.bfloat16,device_map={'':0},attn_implementation='sdpa')
     if config is not None:
         kwargs['config']=config
@@ -25,6 +31,9 @@ def setup(path,mode,qwen,gc,*,config=None):
         kwargs['quantization_config']=BitsAndBytesConfig(load_in_4bit=True,bnb_4bit_quant_type='nf4',
             bnb_4bit_use_double_quant=True,bnb_4bit_compute_dtype=torch.bfloat16)
     model=AutoModelForCausalLM.from_pretrained(path,**kwargs)
+    if getattr(model.config,'jiutian_norm',False):
+        from experiments.addons.model import apply_jt_norm
+        apply_jt_norm(model)
     model.config.use_cache=False
     if mode!='full':
         from peft import LoraConfig,get_peft_model

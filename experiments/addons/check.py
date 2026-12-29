@@ -32,5 +32,6 @@ def check(key):
 
 
 if __name__=='__main__':
-    for name in REPOS:
+    import sys
+    for name in sys.argv[1:] or REPOS:
         check(name)
