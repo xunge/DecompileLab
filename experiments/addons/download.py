@@ -15,6 +15,7 @@ REPOS={
     'gemma-it':('google/codegemma-7b-it','078cdc51070553d1636d645c9a238f3b0914459a'),
     'iq':('IQuestLab/IQuest-Coder-V1-7B-Instruct','4b9526e2a61b234d3182d0a0909659d668d3b233'),
     'seed':('ByteDance-Seed/Seed-Coder-8B-Instruct','1c5af72afa21c22c9272a0b60a3a404195e88fcd'),
+    'seed-base':('ByteDance-Seed/Seed-Coder-8B-Base','049f843238b40ea67671836204f3d8585a679327'),
 }
 
 
