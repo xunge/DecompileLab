@@ -10,8 +10,8 @@ from cache import load
 from prepare import MODEL
 from experiments.addons.download import MODELS, ROOT, REPOS
 
-SPECIAL={'jt':(151643,151645,151643),'yi-it':(1,7,0),'gemma-it':(2,1,0),'iq':(1,75864,75869),'seed':(0,2,1)}
-COUNTS={'jt':7822839808,'yi-it':8829407232,'gemma-it':8537680896,'iq':7612810240,'seed':8250462208}
+SPECIAL={'jt':(151643,151645,151643),'yi-it':(1,7,0),'gemma-it':(2,1,0),'iq':(1,75864,75869),'seed':(0,2,1),'seed-base':(0,2,1)}
+COUNTS={'jt':7822839808,'yi-it':8829407232,'gemma-it':8537680896,'iq':7612810240,'seed':8250462208,'seed-base':8250462208}
 
 
 def tokenizer(key):
