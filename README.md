@@ -332,12 +332,13 @@ Intel 在 O1–O3 合计多通过 13 条，在 O0 少通过 8 条，总差值为
 
 ## G · IQuest 与 Seed 全量微调
 
-新增实验独立于前 18 组结果快照。两组从各自官方 Instruct 权重出发，使用实验 C 的 AT&T 提示、模型原生分词器和相同长度限制，不套聊天模板。对 ExeBench 基线样本重新分词，超过 4,096 token 时跳过整条，不截断源码。
+新增实验独立于前 18 组结果快照。三组从各自官方权重出发，使用实验 C 的 AT&T 提示、模型原生分词器和相同长度限制，不套聊天模板。对 ExeBench 基线样本重新分词，超过 4,096 token 时跳过整条，不截断源码。
 
 | ID | 官方仓库 | GPU | 样本数 | 超长排除 | 总 token | 更新步数 | 官方 Pass@1 | 本机 Pass@1 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | iq | [IQuestLab/IQuest-Coder-V1-7B-Instruct](https://huggingface.co/IQuestLab/IQuest-Coder-V1-7B-Instruct) | 0 | 213,577 | 65 | 136,297,953 | 6,675 | — | — |
 | seed | [ByteDance-Seed/Seed-Coder-8B-Instruct](https://huggingface.co/ByteDance-Seed/Seed-Coder-8B-Instruct) | 1 | 213,642 | 0 | 123,480,497 | 6,677 | — | — |
+| seed-base | [ByteDance-Seed/Seed-Coder-8B-Base](https://huggingface.co/ByteDance-Seed/Seed-Coder-8B-Base) | 1 | 213,642 | 0 | 123,480,497 | 6,677 | — | — |
 
 [下载器](experiments/addons/download.py) 固定模型版本，按仓库清单校验分片。IQuest 本版本使用分离的 Q/K/V、标准 RoPE、RMSNorm 和 SwiGLU，未启用 QKV 裁剪和滑窗。采用原生 Llama 实现，按分片核对全部参数名和形状。IQuest 使用 BOS 1、EOS 75864，Seed 使用 BOS 0、EOS 2，保留各自的注意力 dropout。
 
@@ -346,14 +347,21 @@ Intel 在 O1–O3 合计多通过 13 条，在 O0 少通过 8 条，总差值为
 以下命令在已完成 A 的缓存及 E 的本机评测集准备后使用。已有后台会话时仅执行状态查询。
 
 ```bash
-for key in iq seed; do
+for key in iq seed seed-base; do
     python3 -m experiments.addons.download "$key" || break
     RAYON_NUM_THREADS=10 .venv-extra/bin/python -m experiments.addons.data "$key" || break
 done
-CUDA_VISIBLE_DEVICES="" .venv-extra/bin/python -m experiments.addons.check
+CUDA_VISIBLE_DEVICES="" .venv-extra/bin/python -m experiments.addons.check iq seed seed-base
 tmux new-session -d -s addons-iq '.venv-extra/bin/python -u -m experiments.addons.run iq 0 >>runs/addons/iq-controller.log 2>&1'
 tmux new-session -d -s addons-seed '.venv-extra/bin/python -u -m experiments.addons.run seed 1 >>runs/addons/seed-controller.log 2>&1'
 python3 -m experiments.addons.status
+```
+
+Seed Base 对照沿用 Seed Instruct 的原名 AT&T 样本和训练参数。两者使用独立目录。等 GPU 1 的 Seed Instruct 训练及两套评测结束，再运行以下命令。先逐字节比较样本，再启动单卡训练和自动评测。
+
+```bash
+cmp runs/addons/seed/data.bin runs/addons/seed-base/data.bin && \
+tmux new-session -d -s addons-seed-base '.venv-extra/bin/python -u -m experiments.addons.run seed-base 1 >>runs/addons/seed-base-controller.log 2>&1'
 ```
 
 各任务目录内 `train.log`、`full.jsonl` 记录训练日志和逐步统计，`resume.pt` 为最近一份中间快照，`final/` 为最终导出，`scores.json` 与 `local/scores.json` 分别对应官方和本机评测。
