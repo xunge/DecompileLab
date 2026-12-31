@@ -26,16 +26,23 @@ def read(folder, framework=False):
     return rows
 
 
+EXTRA={key:Path('runs/addons')/key for key in ('iq-full','seed-full','seed-base-full')}
+EXTRA['ds67i-norm']=Path('runs/source_norm/ds67i-full')
+
+
 def main():
     table=[]
     cases={}
-    for key in (*KEYS,INTEL):
+    keys=(*KEYS,INTEL,*(k for k,path in EXTRA.items() if (path/'local/scores.json').exists()))
+    for key in keys:
         intel=key==INTEL
         base=key in BASE
         folder=INTEL_ROOT/'q15' if intel else Path('runs/full' if base else 'runs/scale')/key
+        folder=EXTRA.get(key,folder)
         meta=json.loads((folder/('metrics.json' if base else 'done.json')).read_text())
-        assert meta['steps']==6677 and meta['examples']==213642
-        local=read(folder if intel else ROOT/key)
+        expected=213577 if key=='iq-full' else 213642
+        assert meta['steps']==(expected+31)//32 and meta['examples']==expected
+        local=read(folder/'local' if key in EXTRA else folder if intel else ROOT/key)
         official=None if intel else read(folder,base)
         record=dict(key=key,mode=meta.get('mode','full'),seconds=round(meta['seconds'],2),
                     tokens_per_second=round(meta['tps']),peak_gib=round(meta.get('gib',meta.get('peak_gib')),2))
@@ -54,7 +61,7 @@ def main():
         writer.writerows(sorted(table,key=lambda r:-r['local_status_all']))
     with Path('results/local-gcc-cases.csv').open('w') as f:
         writer=csv.writer(f,lineterminator='\n')
-        writer.writerow(['task','opt']+[f'{k}_{s}' for k in (*KEYS,INTEL) for s in ('status','audited')])
+        writer.writerow(['task','opt']+[f'{k}_{s}' for k in keys for s in ('status','audited')])
         for (i,opt),values in sorted(cases.items()):
             writer.writerow([i,opt,*values])
 
