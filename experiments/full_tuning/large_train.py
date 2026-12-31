@@ -26,7 +26,7 @@ def main(key,small,*,root=ROOT,addon=False,training_data=None):
         from experiments.addons import data
         from experiments.addons.model import validate
         repo,rev=data.REPOS[key]
-        assert (root/(key+'.verified')).read_text()==rev
+        assert (data.ROOT/(key+'.verified')).read_text()==rev
         path=MODELS/repo.split('/')[1]
         cfg=validate(key)
         count=data.COUNTS[key]
@@ -41,7 +41,7 @@ def main(key,small,*,root=ROOT,addon=False,training_data=None):
     if key=='ds67i' and (tok.bos_token_id,tok.eos_token_id)!=(32013,32021):
         raise ValueError('Unexpected DeepSeek Instruct tokenizer')
     if training_data is not None:
-        assert not addon and key=='ds67i' and root==training_data.ROOT and root!=ROOT
+        assert not addon and key=='ds67i' and root!=ROOT
         info=json.loads(training_data.META.read_text())
         rows=list(training_data.samples())
     else:
@@ -52,7 +52,7 @@ def main(key,small,*,root=ROOT,addon=False,training_data=None):
     n=sum(len(ids) for ids,_ in rows)
     target=sum(len(w) for _,w in rows)
     if addon:
-        info=json.loads((root/key/'data.json').read_text())
+        info=json.loads((data.ROOT/key/'data.json').read_text())
         assert len(rows)+info['over_limit']==213642 and total==math.ceil(len(rows)/32)
         assert (n,target)==(info['tokens'],info['targets'])
         assert max(int(x.max()) for x,_ in rows)<cfg.vocab_size

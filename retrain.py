@@ -12,7 +12,17 @@ from experiments.scaling.scale_config import JOBS, FULL_KEYS
 from single_gpu import wait_idle
 
 BASE=ENGINES+EXTRA
-KEYS=BASE+tuple(JOBS)+FULL_KEYS+('q15-intel',)
+ADDONS=('iq-full','seed-full','seed-base-full')
+NORM='ds67i-norm'
+KEYS=BASE+tuple(JOBS)+FULL_KEYS+('q15-intel',NORM)+ADDONS
+
+
+def destination(key,root):
+    if key=='q15-intel':
+        return root/'intel/q15'
+    if key==NORM:
+        return root/'source_norm/ds67i-full'
+    return root/key
 
 
 def command(key,root):
@@ -24,7 +34,16 @@ def command(key,root):
 
 
 def worker(key,root):
-    if key in FULL_KEYS:
+    if key in ADDONS or key==NORM:
+        from experiments.full_tuning.large_train import main
+        if key==NORM:
+            from experiments.source_norm import data
+            folder=destination(key,root).parent
+            folder.mkdir(exist_ok=True)
+            main('ds67i',False,root=folder,training_data=data)
+        else:
+            main(key[:-5],False,root=root,addon=True)
+    elif key in FULL_KEYS:
         from experiments.full_tuning.large_train import main
         main(key[:-5],False,root=root)
     else:
@@ -48,7 +67,7 @@ def main():
         p.error('Invalid run tag')
     root=Path('runs/retrain')/a.tag
     key=a.key
-    out=root/('intel/q15' if key=='q15-intel' else key)
+    out=destination(key,root)
     if a.worker:
         if os.getenv('REPLAY_JOB')!=str(out) or key in BASE:
             p.error('Use the public launcher')
@@ -66,7 +85,7 @@ def main():
         env=dict(os.environ,BASE_GPU=a.gpu,REPLAY_JOB=str(out))
         if key not in BASE:
             env.update(CUDA_VISIBLE_DEVICES=wait_idle(a.gpu),HF_HUB_OFFLINE='1',
-                       TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='6' if key in FULL_KEYS else '8',
+                       TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='6' if key in FULL_KEYS+ADDONS+(NORM,) else '8',
                        PYTORCH_ALLOC_CONF='expandable_segments:True')
         subprocess.run(cmd,env=env,check=True)
 
